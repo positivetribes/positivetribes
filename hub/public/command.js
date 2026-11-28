@@ -62,6 +62,13 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
   // Steps are Eric's own, so they can be completed from any list. Salesforce tasks stay read-only.
   // A small check at the end of the row, so each step stays one compact row.
   const doneControl = i => i.type === 'step' && i.id ? `<button type="button" class="tick" data-today-done="${esc(i.id)}" title="Mark done" aria-label="Mark done: ${esc(i.title)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : '';
+  // A quiet lead on Needs attention: add a dated follow-up Task, rate it Cold, or open it, all in Salesforce.
+  const plusDays = (day, n) => new Date(Date.parse(day + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const leadControls = today => i => i.type !== 'lead' || !i.leadId ? '' : `<div class="row lead-actions" style="gap:8px;flex-wrap:wrap;margin-top:8px">
+      <label class="small">Follow up on <input type="date" data-lead-date value="${esc(plusDays(today, 2))}" min="${esc(today)}"></label>
+      <button type="button" class="btn small" data-lead-followup="${esc(i.leadId)}" data-lead-name="${esc(i.leadName || '')}">Add follow-up</button>
+      <button type="button" class="btn small ghost" data-lead-cold="${esc(i.leadId)}">Rate Cold</button>
+      ${safeUrl(i.url) ? `<a class="btn small ghost" href="${esc(safeUrl(i.url))}" target="_blank" rel="noopener">Open in Salesforce</a>` : ''}</div>`;
   // Long lists show the newest few, with the rest one click away.
   const RECENT_SHOWN = 10;
   function shortList(items, opts, shown = RECENT_SHOWN) {
@@ -378,7 +385,7 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
     const hour = new Date().getHours();
     box.innerHTML = `${banners(data)}<div class="head"><div><p class="muted small">${esc(new Date(data.today + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }))}</p><h2 class="greet">Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}</h2></div></div>
     ${group('Your move')}${nowCard(data, now)}${answersLine(data)}${needsReplyLine(data, inNow)}${est.toHandle}
-    ${attention.length ? `<section class="panel needs-reply attention" aria-label="Needs attention"><p class="label"><strong>Needs attention</strong> <span class="muted small">${attention.length}</span></p><ul class="items">${attention.map(i => item(i, { showDay: !!i.day && i.type !== 'stale' && i.type !== 'lead', showClient: i.type !== 'stale', tick: doneControl })).join('')}</ul></section>` : ''}
+    ${attention.length ? `<section class="panel needs-reply attention" aria-label="Needs attention"><p class="label"><strong>Needs attention</strong> <span class="muted small">${attention.length}</span></p><ul class="items">${attention.map(i => item(i, { showDay: !!i.day && i.type !== 'stale' && i.type !== 'lead', showClient: i.type !== 'stale', tick: doneControl, controls: leadControls(data.today) })).join('')}</ul></section>` : ''}
     ${cd.html || est.waiting ? `${group('Waiting on clients')}<section class="panel calm${cd.late || est.late ? ' late' : ''}" aria-label="Waiting on clients">${cd.html}${est.waiting}</section>` : ''}
     <div class="cols two">
       ${foldPanel('upcoming', 'Coming up', 'next 14 days', data.upcoming, shortList(data.upcoming, { tick: doneControl }, 5))}
@@ -388,6 +395,15 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
       ${web.tiles || donated ? `<div class="tiles">${web.tiles}${donated}</div>` : ''}${web.body}${mp.body}${poc.body}${fb.body}${ef.body}</section>`;
     wireNow(box); wireFolds(box);
     box.onclick = async e => {
+      const lead = e.target.closest('[data-lead-followup], [data-lead-cold]');
+      if (lead) {
+        const followup = 'leadFollowup' in lead.dataset;
+        const body = followup ? { action: 'followup', dueDate: lead.closest('.lead-actions').querySelector('[data-lead-date]').value, name: lead.dataset.leadName } : { action: 'cold' };
+        lead.disabled = true;
+        try { await send('/leads/' + (lead.dataset.leadFollowup || lead.dataset.leadCold), 'POST', body); overview = null; again(); }
+        catch (error) { lead.disabled = false; alert(error.message); }
+        return;
+      }
       const t = e.target.closest('[data-today-done]');
       if (!t) return;
       t.disabled = true;

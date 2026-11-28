@@ -337,7 +337,8 @@ const sf = {
     { Id: '00Q1', Name: 'Pat Doe', Company: '[not provided]', Status: 'Open', Rating: null, LeadSource: 'Web', CreatedDate: '2026-10-27T12:00:00.000+0000' },
     { Id: '00Q2', Name: 'Sam Hot', Company: 'Mountain Rescue', Status: 'Qualified', Rating: 'Hot', LeadSource: 'Referral', CreatedDate: '2026-10-20T12:00:00.000+0000' },
     { Id: '00Q3', Name: 'Wendy Warm', Company: 'Trail Club', Status: 'Qualified', Rating: 'Warm', LeadSource: 'Web', CreatedDate: '2026-10-22T12:00:00.000+0000' },
-    { Id: '00Q4', Name: 'Kent Touched', Company: '[not provided]', Status: 'Working', Rating: 'Warm', LeadSource: 'Word of mouth', CreatedDate: '2026-10-04T12:00:00.000+0000', LastActivityDate: '2026-10-27' }
+    { Id: '00Q4', Name: 'Kent Touched', Company: '[not provided]', Status: 'Working', Rating: 'Warm', LeadSource: 'Word of mouth', CreatedDate: '2026-10-04T12:00:00.000+0000', LastActivityDate: '2026-10-27' },
+    { Id: '00Q5', Name: 'Fran Planned', Company: 'Ski Patrol', Status: 'Working', Rating: 'Warm', LeadSource: 'Web', CreatedDate: '2026-10-01T12:00:00.000+0000', Tasks: { records: [{ Id: '00T9' }] } }
   ]
 };
 const local = {
@@ -370,7 +371,9 @@ test('Today shows what needs attention, what is coming and what just happened', 
     'Warm lead: Wendy Warm (Trail Club)'
   ]);
   const wendy = view.attention.find(a => a.title.startsWith('Wendy'));
-  assert.match(wendy.detail, /^7 days with no contact logged since it came in · Web · Qualified · follow up/);
+  assert.equal(wendy.detail, '7 days with no contact logged since it came in · Web · Qualified');
+  assert.equal(wendy.leadId, '00Q3', 'the card can add a follow-up or rate it Cold');
+  assert.ok(!view.attention.some(a => a.title.startsWith('Fran')), 'a lead with an open follow-up Task is planned, not forgotten');
   assert.deepEqual(view.upcoming.map(i => i.title), ['Prep demo', 'UEP review', 'Opp 006A']);
   assert.deepEqual(view.recent.map(i => i.title), ['Molly likes it', 'Proposal for signing']);
   assert.ok(view.attention.every(a => a.accountId !== '001Pr0000111WhXIAU'));
