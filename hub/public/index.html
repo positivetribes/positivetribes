@@ -1407,7 +1407,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   function estimatePill(item) {
     const e = item.estimate;
     // Covered by the signed agreement: no separate price. Everyone sees which requirement covers it.
-    if (item.kind === 'change' && reqRefs(item).length && (!e || e.status === 'withdrawn')) return h('span', { class: 'pill est yes', title: 'Covered by the signed agreement, requirement ' + reqRefs(item).join(', ') }, 'In the agreement · ' + reqLabel(reqRefs(item)));
+    if (item.kind === 'change' && reqRefs(item).length && (!e || e.status === 'withdrawn')) return h('span', { class: 'pill est yes', title: 'Covered by the signed agreement, requirement ' + reqRefs(item).join(', ') }, 'In the agreement' + (item.phase === 'full' ? '' : ' · ' + reqLabel(reqRefs(item))));
     // A change big enough for its own proposal: no hours estimate. Everyone sees where the proposal stands.
     if (item.kind === 'change' && item.proposal_state && (!e || e.status === 'withdrawn')) return h('span', { class: 'pill est ' + (item.proposal_state === 'sent' ? 'sent' : 'draft') }, item.proposal_state === 'sent' ? 'Proposal sent' : 'Proposal coming');
     if (item.kind !== 'change' || !e) return null;
@@ -2138,7 +2138,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const forYou = state.view === 'backlog' && !item.done && waitsOnMe(item) && h('span', { class: 'pill for-you' }, 'For you');
     // A question with no phase set has nothing to say about phase, and "Not decided yet" there reads as "not answered".
     // In the build: name the requirement it delivers when the estimate pill doesn't already (an approved estimate holds that spot).
-    const buildRefs = item.kind === 'change' && item.phase === 'full' && item.estimate && item.estimate.status !== 'withdrawn' ? reqRefs(item) : [];
+    const buildRefs = item.kind === 'change' && item.phase === 'full' ? reqRefs(item) : [];
     const phasePill = !phaseless && !(item.kind === 'question' && item.phase === 'review') && h('span', { class: 'pill phase', title: buildRefs.length ? 'Requirement ' + buildRefs.join(', ') : null }, PHASES.find(p => p[0] === item.phase)[1] + (buildRefs.length ? ' · ' + reqLabel(buildRefs) : ''));
     // Which project the card belongs to, first in the row, when the client has more than one (search results show it the same way).
     const proj = state.projects.length > 1 && state.projects.find(p => p.id === item.project_id);
