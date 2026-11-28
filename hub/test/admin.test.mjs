@@ -286,12 +286,18 @@ test('Today lists each open change and problem with no reply yet, most urgent fi
       (2, 2, 'problem', 'g', 'nice', 'new', 0, 1);
     INSERT INTO items (client_id, project_id, kind, title, tier, status, done, position, answer) VALUES
       (1, 1, 'change', 'h answered, still new', 'must', 'new', 0, 4, 'We will decide on the call.');
+    INSERT INTO items (id, client_id, project_id, kind, title, tier, status, done, position) VALUES
+      (101, 1, 1, 'change', 'i estimate sent', 'must', 'new', 0, 5), (102, 1, 1, 'change', 'j Eric added it', 'must', 'new', 0, 6),
+      (103, 1, 1, 'change', 'k estimate withdrawn', 'idea', 'new', 0, 7);
+    INSERT INTO change_estimates (item_id, client_id, minutes, rate_cents, price_cents, credits, status) VALUES (101, 1, 240, 5000, 20000, 4, 'offered'), (103, 1, 60, 5000, 5000, 1, 'withdrawn');
+    INSERT INTO events (client_id, item_id, action, item_title, item_kind, actor_email, actor_name) VALUES
+      (1, 102, 'added', 'j Eric added it', 'change', 'Eric@positivetribes.org', 'Eric Roberts'), (1, 103, 'added', 'k', 'change', 'molly@uep.org', 'Molly Cupka');
   `);
   const r = await call(admin.db, 'GET', '/api/admin/overview', undefined, { env: { DB: h.db } });
   // Problems first, then changes, each by tier; ranks are by kind, tier, then age.
   assert.deepEqual(r.body.needsReply.map(n => [n.workspace, n.title, n.kind, n.tier]), [
-    ['uep', 'b', 'problem', 'must'], ['safe', 'g', 'problem', 'nice'], ['uep', 'a', 'change', 'must'], ['uep', 'c', 'change', 'idea']
-  ]);
+    ['uep', 'b', 'problem', 'must'], ['safe', 'g', 'problem', 'nice'], ['uep', 'a', 'change', 'must'], ['uep', 'c', 'change', 'idea'], ['uep', 'k estimate withdrawn', 'change', 'idea']
+  ], 'a sent estimate is a reply, and a card Positive Tribes added is not the client waiting');
   assert.ok(r.body.needsReply.every(n => typeof n.id === 'number' && n.client && typeof n.days === 'number'));
 });
 
