@@ -1,7 +1,7 @@
 // Tribe Hub API: one Worker for every client. Sign-in is Cloudflare Access (emailed one-time PIN); the email is
 // mapped to a users row, which decides which client the person may see. Tenant checks happen in one place (scope).
 import { clientTimeline } from './timeline.js';
-import { pushRequirements, requirementTokens } from './requirements.js';
+import { pushRequirements, requirementTokens, requirementRefsFor } from './requirements.js';
 import { accessIdentity } from './access.js';
 import { handleAdmin, localDay, taskStatus } from './admin.js';
 import { runSupportWatch } from './supportwatch.js';
@@ -109,12 +109,14 @@ async function listItems(db, clientId, user) {
      WHERE i.client_id = ?1
      ORDER BY p.position, p.id, i.kind DESC, CASE i.tier WHEN 'must' THEN 0 WHEN 'nice' THEN 1 ELSE 2 END, i.done, i.position, i.id`
   ).bind(clientId, String(user?.email || '')).all();
-  const [estimates, donated, answers, answerDays, files] = await Promise.all([estimatesFor(db, clientId, user), donatedTimeFor(db, clientId, user), answersFor(db, clientId, user), answerDaysFor(db, clientId), filesFor(db, clientId, user)]);
+  const [estimates, donated, answers, answerDays, files, reqRefs] = await Promise.all([estimatesFor(db, clientId, user), donatedTimeFor(db, clientId, user), answersFor(db, clientId, user), answerDaysFor(db, clientId), filesFor(db, clientId, user), requirementRefsFor(db, clientId)]);
   return results.map(({ proposal_doc_title, proposal_doc_url, proposal_doc_visible, image_ids, ...item }) => ({
     ...item, done: Boolean(item.done), asks_back: Boolean(item.asks_back),
     // Screenshots: ids only, plus whether this viewer added each one (so they may remove it). Never who else did.
     images: image_ids ? String(image_ids).split(',').map(x => { const [id, mine] = x.split(':'); return { id: Number(id), mine: mine === '1' }; }) : [], files: files.get(item.id) || [], estimate: estimates.get(item.id) || null, donated_time: donated.get(item.id) || [],
     answered_at: answers.get(item.id)?.at || null, answer_date: answerDays.get(item.id) || null, answered_mine: Boolean(answers.get(item.id)?.mine),
+    // The agreed requirement rows that name this card (refs only, never their text: the requirements copy is Positive Tribes').
+    requirement_refs: item.kind === 'change' ? reqRefs.get(item.legacy_id ?? item.id) || [] : [],
     // The proposal's link is the document's own visibility: clients never get the title or URL of a hidden document.
     proposal_doc: item.proposal_document_id && proposal_doc_title && (user.role === 'pt' || proposal_doc_visible) ? { title: proposal_doc_title, url: proposal_doc_url } : null
   }));
@@ -838,6 +840,8 @@ export default {
           if (!proposalState) proposalDoc = null;
           if (proposalState) {
             if (item.agreement_ref) throw new InputError(`This change is covered by the agreement (${item.agreement_ref}). Clear that first.`, 409);
+            const signed = (await requirementRefsFor(db, client.id)).get(item.legacy_id ?? item.id);
+            if (signed?.length) throw new InputError(`This change is in the signed requirements (${signed.join(', ')}), so it needs no proposal.`, 409);
             const live = await db.prepare("SELECT 1 FROM change_estimates WHERE item_id = ? AND client_id = ? AND status != 'withdrawn'").bind(item.id, client.id).first();
             if (live) throw new InputError('This change has an estimate. Withdraw it first, then mark it as needing a proposal.', 409);
           }

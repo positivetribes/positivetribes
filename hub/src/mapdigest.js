@@ -58,7 +58,7 @@ export function snapshotOf(clients, today, salesforceOk) {
   };
 }
 
-const RISK_NAMES = { late_blocker: 'a late blocker', milestone_open: 'a phase ending with requirements not built', question_waiting: 'a question waiting too long', question_overdue: 'a question past due', answered_open: 'answered questions not closed', no_timeline: 'no timeline' };
+const RISK_NAMES = { late_blocker: 'a late blocker', milestone_open: 'a phase ending with requirements not built', question_waiting: 'a question waiting too long', question_overdue: 'a question past due', answered_open: 'answered questions not closed', no_timeline: 'no timeline', unlinked_build: 'a change in the build with no requirement', missing_card: 'a requirement citing a missing card' };
 
 // What changed between two snapshots, as one line each. Pure, so it is tested on its own.
 export function changesBetween(prev, cur) {

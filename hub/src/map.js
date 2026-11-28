@@ -5,7 +5,7 @@
 // and the last decisions, plus risk flags worked out by the rules in RISK. Per client: overdue and due-this-week
 // Salesforce Tasks (from the command center's cached Salesforce read) and the dependencies that sit on no project.
 
-import { loadRequirements } from './requirements.js';
+import { loadRequirements, refsByCard } from './requirements.js';
 import { loadDependencies, hubToday } from './decisions.js';
 import { windowEnd } from './dates.js';
 
@@ -39,6 +39,12 @@ export function risksFor(p, today) {
   // Answered but still open: the client is done, so it waits on us to act on the answer and close it (any age).
   const toClose = p.to_close || [];
   if (toClose.length) out.push({ kind: 'answered_open', level: 'medium', text: `${toClose.length} question${toClose.length > 1 ? 's' : ''} answered, ready to close: ${refs(toClose)} (oldest answer ${days(Math.max(...toClose.map(q => q.age)))})`, questions: itemRefs(toClose) });
+  // In the build, but no signed requirement, agreement mark or approved estimate says so: add its #number to the row
+  // in the requirements file that covers it (or estimate it). Only on projects whose requirements file syncs.
+  const unlinked = p.unlinked || [];
+  if (unlinked.length) out.push({ kind: 'unlinked_build', level: 'medium', text: `${unlinked.length} change${unlinked.length > 1 ? 's' : ''} In the build with no requirement: ${refs(unlinked)}`, questions: itemRefs(unlinked) });
+  const missing = p.missing_cards || [];
+  if (missing.length) out.push({ kind: 'missing_card', level: 'low', text: `Requirement${missing.length > 1 ? 's' : ''} citing a card that doesn't exist: ${missing.slice(0, 5).map(m => `${m.ref} (#${m.number})`).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}` });
   if (!p.scheduled) out.push({ kind: 'no_timeline', level: 'low', text: 'No timeline entries' });
   return out;
 }
@@ -46,7 +52,7 @@ export function risksFor(p, today) {
 export async function loadMap(db, { today = hubToday(), tasks = null, taskStatus = null, sfDomain = '' } = {}) {
   // Link each Task to its Salesforce record when the org's https domain is known.
   const sfBase = /^https:\/\/[^/]+$/.test(String(sfDomain).replace(/\/$/, '')) ? String(sfDomain).replace(/\/$/, '') : '';
-  const [clients, projects, releases, entries, items, decisions, requirements, deps] = await Promise.all([
+  const [clients, projects, releases, entries, items, decisions, requirements, deps, allItems] = await Promise.all([
     db.prepare('SELECT id, slug, name, salesforce_account_id FROM clients ORDER BY id').all(),
     db.prepare('SELECT id, client_id, slug, name, phase, position FROM projects ORDER BY client_id, position, id').all(),
     db.prepare('SELECT id, client_id, project_id, number, name, stage, uat_started, uat_days, uat_day_type FROM releases ORDER BY project_id, number').all(),
@@ -55,7 +61,10 @@ export async function loadMap(db, { today = hubToday(), tasks = null, taskStatus
       answer <> '' AND asks_back = 0 AS answered FROM items WHERE done = 0 AND (kind = 'question' OR phase = 'review')`).all(),
     db.prepare('SELECT id, client_id, project_id, decided_on, decided_by, summary, affects, price_change FROM decisions ORDER BY decided_on DESC, id DESC').all(),
     loadRequirements(db, null),
-    loadDependencies(db, null, today, taskStatus)
+    loadDependencies(db, null, today, taskStatus),
+    db.prepare(`SELECT i.id, i.client_id, i.project_id, COALESCE(i.legacy_id, i.id) AS number, i.kind, i.phase, i.done, i.title, i.owner, i.created_at, i.agreement_ref,
+      EXISTS (SELECT 1 FROM change_estimates e WHERE e.item_id = i.id AND e.client_id = i.client_id AND e.status IN ('approved_now', 'approved_later')) AS approved
+      FROM items i`).all()
   ]);
   const entryProject = new Map(entries.results.map(e => [String(e.id), e.project_id]));
   const releaseProject = new Map(releases.results.map(r => [String(r.id), r.project_id]));
@@ -76,6 +85,11 @@ export async function loadMap(db, { today = hubToday(), tasks = null, taskStatus
   return clients.results.map(c => {
     const own = arr => arr.filter(x => x.client_id === c.id);
     const cDeps = own(deps);
+    // Card numbers every agreed requirement of this client names (any project: a row may cite a card on another list).
+    const cReqs = requirements.filter(r => r.client_id === c.id);
+    const linkedCards = refsByCard(cReqs.flatMap(r => r.rows));
+    const cItems = own(allItems.results);
+    const numbers = new Set(cItems.map(i => i.number));
     const cards = own(projects.results).map(p => {
       const phases = releases.results.filter(r => r.project_id === p.id);
       const cur = phases.find(r => !DONE_STAGES.includes(r.stage));
@@ -103,13 +117,20 @@ export async function loadMap(db, { today = hubToday(), tasks = null, taskStatus
       const questions = asked.filter(i => !i.answered)
         .map(i => ({ id: i.id, number: i.number, title: i.title, owner: i.owner, due_date: i.due_date || null, age: daysBetween(String(i.created_at).slice(0, 10), today) }))
         .sort((a, b) => (a.due_date || '9').localeCompare(b.due_date || '9') || b.age - a.age);
+      // Step 3 of the requirement links plan: open changes In the build that nothing signed covers, and requirement rows
+      // that cite a card number this client doesn't have. Only for a project whose requirements file syncs.
+      const unlinked = req ? cItems.filter(i => i.project_id === p.id && i.kind === 'change' && i.phase === 'full' && !i.done
+        && !linkedCards.has(i.number) && !i.agreement_ref && !i.approved)
+        .map(i => ({ id: i.id, number: i.number, title: i.title, owner: i.owner, age: daysBetween(String(i.created_at).slice(0, 10), today) })) : [];
+      const missing_cards = req ? req.rows.filter(r => r.state === 'agreed' && r.hub_refs)
+        .flatMap(r => String(r.hub_refs).split(',').map(Number).filter(n => n && !numbers.has(n)).map(number => ({ ref: r.ref, number }))) : [];
       const undecided = own(items.results).filter(i => i.project_id === p.id && i.kind !== 'question' && i.phase === 'review').length;
       const card = {
         id: p.id, slug: p.slug, name: p.name, stage: p.phase, phase, now, next,
         scheduled: entries.results.some(e => e.project_id === p.id),
         requirements: requirements_,
         waiting: cDeps.filter(d => d.waiting && projectOf(d.blocked) === p.id).map(slim),
-        questions, to_close, undecided,
+        questions, to_close, undecided, unlinked, missing_cards,
         decisions: own(decisions.results).filter(d => d.project_id === p.id).slice(0, 3).map(d => ({ ...d, price_change: Boolean(d.price_change) }))
       };
       card.risks = risksFor(card, today);

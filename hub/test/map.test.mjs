@@ -174,3 +174,38 @@ test('the map CLI checks its input and quotes every value', () => {
   assert.throws(() => dependencySql(1, { kind: 'sf_task', ref: '00TPr000019BOJ6MAO' }, { kind: 'release', ref: '2' }, {}), /--label/);
   assert.throws(() => dependencySql(1, { kind: 'item', ref: '2' }, { kind: 'item', ref: '2' }, {}), /itself/);
 });
+
+test('cards read their requirement from the requirements file, and the Map flags changes in the build with none', async () => {
+  const { sqlite, call } = setup();
+  sqlite.exec(`
+    INSERT INTO items (client_id, project_id, kind, title, tier, phase, position, legacy_id) VALUES (1, 1, 'change', 'Signed change', 'must', 'full', 2, 76);
+    INSERT INTO items (client_id, project_id, kind, title, tier, phase, position) VALUES (1, 1, 'change', 'Loose change', 'nice', 'full', 3);
+    INSERT INTO items (client_id, project_id, kind, title, tier, phase, position, agreement_ref) VALUES (1, 1, 'change', 'Hand marked', 'nice', 'full', 4, 'R9');
+    INSERT INTO items (client_id, project_id, kind, title, tier, phase, position) VALUES (1, 1, 'change', 'Not decided', 'nice', 'review', 5);
+  `);
+  const loose = sqlite.prepare("SELECT id FROM items WHERE title = 'Loose change'").get().id;
+  const signed = sqlite.prepare("SELECT id FROM items WHERE title = 'Signed change'").get().id;
+  sqlite.exec(syncSql({ client_id: 1, project_id: 1 }, parseRequirements(SAMPLE, { prefix: 'R' }), { file: 'docs/requirements.md', branch: 'phase-4', commit: 'abc' }));
+  // Another client's row naming the loose card's number never links it.
+  sqlite.exec(syncSql({ client_id: 2, project_id: 2 }, parseRequirements(`| ID | Requirement | Source |\n|---|---|---|\n| R1 | Theirs | #${loose} |\n`, { prefix: 'R' }), { file: 'r.md', branch: 'main', commit: 'x' }));
+
+  const { body } = await call(MOLLY, 'c/uep/items');
+  const card = t => body.items.find(i => i.title === t);
+  assert.deepEqual(card('Signed change').requirement_refs, ['R1'], 'R1 names #76, the legacy number, not id 76');
+  assert.deepEqual(card('Loose change').requirement_refs, []);
+  assert.deepEqual(card('Gym list').requirement_refs, [], 'questions carry no refs');
+  assert.ok(!JSON.stringify(card('Signed change')).includes('no passwords'), 'clients get the ref, never the requirement text');
+
+  // A change in the signed requirements can't be marked as needing a proposal.
+  const r = await call(ERIC, `c/uep/items/${signed}`, 'PATCH', { proposal_state: 'planned' });
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /R1/);
+
+  const map = await call(ERIC, 'admin/map');
+  const p = map.body.clients.find(c => c.slug === 'uep').projects[0];
+  assert.deepEqual(p.unlinked.map(i => i.title), ['Loose change']);
+  assert.ok(p.risks.some(x => x.kind === 'unlinked_build' && x.questions[0].id === loose));
+  // R2 cites #84 and BL-63, which this client doesn't have; P5 (proposed) and R3 (dropped) aren't checked.
+  assert.deepEqual(p.missing_cards, [{ ref: 'R2', number: 84 }, { ref: 'R2', number: 63 }]);
+  assert.ok(p.risks.some(x => x.kind === 'missing_card'));
+});
