@@ -164,7 +164,7 @@ async function salesforceOverview(env, refresh) {
     records(auth, 'SELECT Id, Subject, ActivityDate, CreatedDate, CompletedDateTime, IsClosed, AccountId, OwnerId, Owner.Name, Who.Name FROM Task WHERE AccountId != null AND (IsClosed = false OR CreatedDate = LAST_N_DAYS:60) ORDER BY CreatedDate DESC LIMIT 400'),
     records(auth, 'SELECT Id, Subject, StartDateTime, IsAllDayEvent, ActivityDate, AccountId FROM Event WHERE AccountId != null AND IsChild = false AND (ActivityDate = LAST_N_DAYS:60 OR ActivityDate = NEXT_N_DAYS:30) ORDER BY ActivityDate LIMIT 300'),
     records(auth, 'SELECT Id, CaseNumber, Subject, Status, Priority, CreatedDate, AccountId FROM Case WHERE IsClosed = false ORDER BY CreatedDate DESC LIMIT 100'),
-    records(auth, "SELECT Id, Name, Company, Status, Rating, LeadSource, CreatedDate, LastActivityDate FROM Lead WHERE IsConverted = false AND (Rating = null OR Rating != 'Cold') ORDER BY CreatedDate DESC LIMIT 50")
+    records(auth, "SELECT Id, Name, Company, Status, Rating, LeadSource, CreatedDate, LastActivityDate, (SELECT Id FROM Tasks WHERE IsClosed = false LIMIT 1) FROM Lead WHERE IsConverted = false AND (Rating = null OR Rating != 'Cold') ORDER BY CreatedDate DESC LIMIT 50")
   ]);
   overviewCache = { at: Date.now(), data: { accounts, tasks, events, cases, leads } };
   return overviewCache.data;
@@ -338,9 +338,10 @@ export function buildOverview(env, sf, local, today) {
   // A lead only needs attention when nobody has been in touch for a week (last logged activity, else the day it was created).
   for (const l of sf.leads) {
     const touched = l.LastActivityDate || localDay(l.CreatedDate), quiet = daysBetween(touched, today);
-    if (quiet < LEAD_STALE_DAYS) continue;
+    // A lead with an open follow-up Task is planned, not forgotten: it leaves this list until the Task is closed.
+    if (quiet < LEAD_STALE_DAYS || l.Tasks?.records?.length) continue;
     const age = `${quiet} days with no contact logged${l.LastActivityDate ? '' : ' since it came in'}`;
-    attention.push({ reason: l.Rating ? `${l.Rating} lead` : 'Unrated lead', type: 'lead', rating: l.Rating || '', title: l.Company && l.Company !== '[not provided]' ? `${l.Name} (${l.Company})` : l.Name, detail: [age, l.LeadSource, l.Status, 'follow up, or rate it Cold'].filter(Boolean).join(' · '), day: touched, url: sfLink(env, 'Lead', l.Id), source: 'salesforce' });
+    attention.push({ reason: l.Rating ? `${l.Rating} lead` : 'Unrated lead', type: 'lead', rating: l.Rating || '', title: l.Company && l.Company !== '[not provided]' ? `${l.Name} (${l.Company})` : l.Name, detail: [age, l.LeadSource, l.Status, ].filter(Boolean).join(' · '), day: touched, url: sfLink(env, 'Lead', l.Id), leadId: l.Id, leadName: l.Name, source: 'salesforce' });
   }
 
   // Today's items sit under "Coming up" with the rest of the next two weeks; "Recent" ends yesterday.
@@ -966,6 +967,24 @@ export async function handleAdmin(request, env, url, who) {
       const { meta } = await db.prepare('INSERT INTO next_steps (account_id, title, due_date) VALUES (?, ?, ?)').bind(accountId, title, due).run();
       const step = await db.prepare('SELECT * FROM next_steps WHERE id = ?').bind(meta.last_row_id).first();
       return json({ ok: true, id: meta.last_row_id, salesforce: await stepToSalesforce(env, url, db, null, step) }, 201);
+    }
+    // From a lead on Needs attention: rate it Cold, or add a dated follow-up Task on it (both in Salesforce).
+    const leadId = path.match(/^\/api\/admin\/leads\/(00Q[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?)$/);
+    if (leadId && method === 'POST') {
+      const input = await body(request);
+      const auth = await salesforceToken(env);
+      if (input.action === 'cold') {
+        await sfRequest(auth, 'PATCH', '/sobjects/Lead/' + leadId[1], { Rating: 'Cold' });
+        return json({ ok: true });
+      }
+      if (input.action === 'followup') {
+        const due = dateOf(input.dueDate, 'Due date');
+        if (!due) throw new InputError('Choose a date for the follow-up.');
+        const name = text(input.name, 120, { label: 'Name' });
+        const { id } = await sfRequest(auth, 'POST', '/sobjects/Task', { WhoId: leadId[1], Subject: name ? `Follow up with ${name}` : 'Follow up', ActivityDate: due, Status: 'Not Started', Priority: 'Normal' });
+        return json({ ok: true, id }, 201);
+      }
+      throw new InputError('Unknown lead action.');
     }
     const stepId = path.match(/^\/api\/admin\/steps\/(\d+)$/);
     if (stepId && method === 'PATCH') {
