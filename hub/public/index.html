@@ -1400,10 +1400,14 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   }
   // The estimate at a glance, in the card's top row. No pill means no estimate (many changes never need one).
   // A draft or a withdrawn estimate is Positive Tribes' alone, so clients never get those pills.
+  // The requirements that cover a change: read from the requirements file (rows that name this card), else the older
+  // hand-typed agreement mark. Refs only; at most three, then "+N".
+  const reqRefs = item => (item.requirement_refs && item.requirement_refs.length) ? item.requirement_refs : item.agreement_ref ? item.agreement_ref.split(/,\s*/) : [];
+  const reqLabel = refs => refs.slice(0, 3).join(', ') + (refs.length > 3 ? ' +' + (refs.length - 3) : '');
   function estimatePill(item) {
     const e = item.estimate;
     // Covered by the signed agreement: no separate price. Everyone sees which requirement covers it.
-    if (item.kind === 'change' && item.agreement_ref && (!e || e.status === 'withdrawn')) return h('span', { class: 'pill est yes', title: 'Covered by the signed agreement, requirement ' + item.agreement_ref }, 'In the agreement · ' + item.agreement_ref);
+    if (item.kind === 'change' && reqRefs(item).length && (!e || e.status === 'withdrawn')) return h('span', { class: 'pill est yes', title: 'Covered by the signed agreement, requirement ' + reqRefs(item).join(', ') }, 'In the agreement · ' + reqLabel(reqRefs(item)));
     // A change big enough for its own proposal: no hours estimate. Everyone sees where the proposal stands.
     if (item.kind === 'change' && item.proposal_state && (!e || e.status === 'withdrawn')) return h('span', { class: 'pill est ' + (item.proposal_state === 'sent' ? 'sent' : 'draft') }, item.proposal_state === 'sent' ? 'Proposal sent' : 'Proposal coming');
     if (item.kind !== 'change' || !e) return null;
@@ -1421,7 +1425,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   const ESTIMATE_FILTERS = [['all', 'Any'], ['none', 'Not estimated'], ['covered', 'In the agreement'], ['proposal', 'Needs a proposal'], ['draft', 'Draft'], ['sent', 'Sent, waiting'], ['decided', 'Decided']];
   const estimateStage = item => {
     const s = item.estimate ? item.estimate.status : '';
-    if (item.agreement_ref && (!s || s === 'withdrawn')) return 'covered';
+    if (reqRefs(item).length && (!s || s === 'withdrawn')) return 'covered';
     if (item.proposal_state && (!s || s === 'withdrawn')) return 'proposal';
     return !s || s === 'withdrawn' ? 'none' : s === 'draft' ? 'draft' : s === 'offered' ? 'sent' : 'decided';
   };
@@ -2133,7 +2137,9 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     // On Questions & changes, an open card waiting on the viewer says so (Waiting on you lists only those, so it needs no pill).
     const forYou = state.view === 'backlog' && !item.done && waitsOnMe(item) && h('span', { class: 'pill for-you' }, 'For you');
     // A question with no phase set has nothing to say about phase, and "Not decided yet" there reads as "not answered".
-    const phasePill = !phaseless && !(item.kind === 'question' && item.phase === 'review') && h('span', { class: 'pill phase' }, PHASES.find(p => p[0] === item.phase)[1]);
+    // In the build: name the requirement it delivers when the estimate pill doesn't already (an approved estimate holds that spot).
+    const buildRefs = item.kind === 'change' && item.phase === 'full' && item.estimate && item.estimate.status !== 'withdrawn' ? reqRefs(item) : [];
+    const phasePill = !phaseless && !(item.kind === 'question' && item.phase === 'review') && h('span', { class: 'pill phase', title: buildRefs.length ? 'Requirement ' + buildRefs.join(', ') : null }, PHASES.find(p => p[0] === item.phase)[1] + (buildRefs.length ? ' · ' + reqLabel(buildRefs) : ''));
     // Which project the card belongs to, first in the row, when the client has more than one (search results show it the same way).
     const proj = state.projects.length > 1 && state.projects.find(p => p.id === item.project_id);
     const projectPill = proj && h('span', { class: 'pill kind' }, proj.name);
@@ -2156,11 +2162,11 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
           movable && h('button', { class: 'btn ghost small', type: 'button', disabled: position === open(group).length - 1, 'aria-label': 'Move down: ' + item.title, onclick: () => act(base() + '/items/' + item.id + '/move', moveBody('down')) }, 'Move down'),
           h('span', { class: 'spacer' }),
           isPt && !state.preview && h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.giving = item.id; render(); } }, 'Log donated time'),
-          isPt && !state.preview && item.kind === 'change' && (!item.estimate || item.estimate.status === 'withdrawn') && h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
+          isPt && !state.preview && item.kind === 'change' && !(item.requirement_refs && item.requirement_refs.length) && (!item.estimate || item.estimate.status === 'withdrawn') && h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
             const ref = window.prompt('Covered by the agreement: which requirement? (e.g. F7, or R12, R13). Leave empty to clear.', item.agreement_ref || '');
             if (ref !== null) act(base() + '/items/' + item.id, patch({ agreement_ref: ref }));
           } }, item.agreement_ref ? 'Agreement: ' + item.agreement_ref : 'In the agreement'),
-          isPt && !state.preview && item.kind === 'change' && !item.done && !item.agreement_ref && (!item.estimate || item.estimate.status === 'withdrawn') && [
+          isPt && !state.preview && item.kind === 'change' && !item.done && !reqRefs(item).length && (!item.estimate || item.estimate.status === 'withdrawn') && [
             !item.proposal_state && h('button', { class: 'btn ghost small', type: 'button', onclick: () => act(base() + '/items/' + item.id, patch({ proposal_state: 'planned' })) }, 'Needs a proposal'),
             item.proposal_state === 'planned' && h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
               const docs = state.documents.filter(d => d.kind === 'proposal');
@@ -2188,7 +2194,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         h('button', { class: 'btn small', type: 'button', onclick: () => { state.editing = item.id; render(); } }, item.kind === 'question' && !item.done ? 'Answer' : isPt && item.kind === 'change' && !item.answer ? 'Reply' : 'Edit'),
         !declined && !locked && h('button', { class: 'btn ghost small', type: 'button', onclick: () => act(base() + '/items/' + item.id, patch({ done: !item.done })) }, item.done ? 'Reopen' : 'Mark ' + DONE_WORD[item.kind]),
         picker,
-        isPt && item.kind === 'change' && !item.done && !item.estimate && !item.agreement_ref && !item.proposal_state && state.estimating !== item.id && h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.estimating = item.id; render(); } }, 'Estimate')),
+        isPt && item.kind === 'change' && !item.done && !item.estimate && !reqRefs(item).length && !item.proposal_state && state.estimating !== item.id && h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.estimating = item.id; render(); } }, 'Estimate')),
       more,
       state.confirming === item.id && h('div', { class: 'confirm', role: 'alert' }, h('span', {}, 'Delete this for everyone? This cannot be undone.'),
         h('button', { class: 'btn small danger ghost', type: 'button', onclick: () => { state.confirming = null; act(base() + '/items/' + item.id, { method: 'DELETE' }); } }, 'Delete'),

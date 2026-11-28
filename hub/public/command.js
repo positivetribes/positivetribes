@@ -983,7 +983,7 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
   const riskBody = (r, slug) => {
     if (r.items && r.items.length) return `${r.items.length} Salesforce Task${r.items.length > 1 ? 's' : ''} overdue<ul class="map-risk-items">${r.items.map(x => `<li>${mapTask(x)} · due ${esc(mapDay(x.due))} · ${mapAgo(x.late)} late</li>`).join('')}</ul>`;
     if (r.questions && r.questions.length && slug) {
-      const verb = r.kind === 'answered_open' ? 'close it' : 'answer or nudge';
+      const verb = r.kind === 'answered_open' ? 'close it' : r.kind === 'unlinked_build' ? 'see which requirement covers it' : 'answer or nudge';
       return `${esc(r.text.replace(/:.*$/, ''))} <span class="map-risk-hint">· open one to ${verb}</span><ul class="map-risk-items">${r.questions.map(q => `<li><a href="#/${esc(slug)}/backlog/${esc(q.id)}">#${esc(q.number)} ${esc(q.title)}</a>${q.owner ? ' · ' + esc(q.owner) : ''}${q.due_date ? ' · due ' + esc(mapDay(q.due_date)) : ''} · ${mapAgo(q.age)}</li>`).join('')}</ul>`;
     }
     const act = slug && mapAction(r, slug);

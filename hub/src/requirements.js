@@ -61,6 +61,29 @@ export function parseRequirements(markdown, { prefix = 'R' } = {}) {
   return rows;
 }
 
+// Which agreed requirements name each hub card, for one client: Map of the card's shown number (COALESCE(legacy_id, id))
+// to its requirement refs (["R84"], in file order). The requirements file is the one link between a card and what was
+// signed, so cards read it from here instead of a hand-typed mark. Proposed, dropped and out-of-scope rows never link.
+export function refsByCard(rows) {
+  const map = new Map();
+  for (const r of rows) {
+    if (r.state !== 'agreed' || !r.hub_refs) continue;
+    for (const n of String(r.hub_refs).split(',').map(Number)) {
+      if (!Number.isSafeInteger(n) || n < 1) continue;
+      const refs = map.get(n) || [];
+      if (!refs.includes(r.ref)) refs.push(r.ref);
+      map.set(n, refs);
+    }
+  }
+  return map;
+}
+export async function requirementRefsFor(db, clientId) {
+  const { results } = await db.prepare(
+    `SELECT ref, hub_refs, state FROM requirements WHERE client_id = ? AND state = 'agreed' AND hub_refs <> '' ORDER BY project_id, position`
+  ).bind(clientId).all();
+  return refsByCard(results);
+}
+
 // The phase numbers a Phase cell names ("1", "1, 4", "W1" has none). Empty when the project has no phases.
 export const phaseNumbers = phase => [...String(phase).matchAll(/(?<![A-Za-z])(\d{1,2})(?!\d)/g)].map(m => Number(m[1]));
 
