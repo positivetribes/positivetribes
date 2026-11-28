@@ -304,6 +304,7 @@ section.tier h2{font-size:22px;display:flex;align-items:center;gap:10px;flex-wra
 .given-list{list-style:none;margin:6px 0 14px;padding:0;border-top:1px solid var(--line)}.given-list li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 16px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line);font-size:.92em}.given-what .meta{display:block;margin-top:2px}.given-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 16px}.given-head h2{margin:0}.given-head .btn{margin-left:10px}.given-date,.given-value{color:var(--muted);white-space:nowrap}.given-value{text-align:right}.linkish{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
 .item p{white-space:pre-wrap;overflow-wrap:anywhere}.item.flash{outline:3px solid var(--client);outline-offset:3px}
 .item.is-done h3{color:var(--muted)}
+.pill.done{border:1px solid var(--ok)}
 .answer{background:var(--ok-bg);border-radius:10px;padding:10px 14px}
 .estimate{border:1px solid var(--line);border-radius:10px;padding:10px 14px}
 /* A donated change wears a small tilted sticker on the box's top-right edge. */
@@ -2116,7 +2117,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const proposing = item.kind === 'change' && item.proposal_state && !item.done;
     const who = proposing ? [item.proposal_state === 'sent' ? 'Proposal sent by Positive Tribes \u00b7 ' : 'Positive Tribes is writing the proposal \u00b7 ']
       : item.owner
-      ? (item.kind === 'problem' ? [h('b', {}, item.owner), ' · '] : [item.done ? 'Answered by ' : 'Waiting on ', h('b', {}, item.owner), ' · '])
+      ? (item.kind === 'problem' ? [h('b', {}, item.owner), ' · '] : [item.done ? (item.kind === 'question' ? 'Closed \u00b7 answered by ' : 'Closed \u00b7 ') : 'Waiting on ', item.done && item.kind !== 'question' ? null : h('b', {}, item.owner), ' · '])
       : [];
     // Open items sit under their priority heading already, so only finished ones carry a status pill.
     // Changes and problems also show where they stand: our reply, ready to test, or not doing. A new one is flagged
@@ -2136,7 +2137,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     // Which project the card belongs to, first in the row, when the client has more than one (search results show it the same way).
     const proj = state.projects.length > 1 && state.projects.find(p => p.id === item.project_id);
     const projectPill = proj && h('span', { class: 'pill kind' }, proj.name);
-    const pills = [projectPill, forYou, isNewAnswer(item) && h('span', { class: 'pill new-answer' }, 'New answer'), item.done && !declined && h('span', { class: 'pill done' }, DONE_WORD[item.kind]), tierPill, duePill, statusPill, estimatePill(item), shipsIn, phasePill].filter(Boolean);
+    const pills = [projectPill, forYou, isNewAnswer(item) && h('span', { class: 'pill new-answer' }, 'New answer'), item.done && !declined && h('span', { class: 'pill done', title: 'Closed. Reopen it to pick it up again.' }, '\u2713 Closed \u00b7 ' + DONE_WORD[item.kind]), tierPill, duePill, statusPill, estimatePill(item), shipsIn, phasePill].filter(Boolean);
     // Positive Tribes picks the status in one tap. Not doing closes it; anything else reopens a declined one.
     const picker = isPt && tracked && (!item.done || declined) && h('select', { class: 'status-pick', 'aria-label': 'Status for ' + item.title, onchange: e => act(base() + '/items/' + item.id, patch({ status: e.target.value })) },
       STATUS_NAMES[item.kind].map(([k]) => h('option', { value: k, ...(item.status === k ? { selected: true } : {}) }, statusName(item, k))));
