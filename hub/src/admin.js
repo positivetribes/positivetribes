@@ -492,7 +492,11 @@ export async function waitingForReply(db) {
             EXISTS (SELECT 1 FROM releases r WHERE r.client_id = i.client_id AND r.stage = 'uat') AS testing
      FROM items i JOIN clients c ON c.id = i.client_id
      WHERE i.done = 0 AND i.answer = '' AND c.status != 'closed' AND (
-       (i.kind IN ('change', 'problem') AND i.status = 'new')
+       (i.kind IN ('change', 'problem') AND i.status = 'new'
+        -- An estimate is a reply, and a card Positive Tribes added itself isn't the client waiting (2026-11-28, #224).
+        AND NOT EXISTS (SELECT 1 FROM change_estimates e WHERE e.item_id = i.id AND e.status <> 'withdrawn')
+        AND NOT EXISTS (SELECT 1 FROM events ev JOIN users u ON lower(u.email) = lower(ev.actor_email)
+                        WHERE ev.item_id = i.id AND ev.item_kind = i.kind AND ev.action = 'added' AND u.role = 'pt'))
        OR (i.kind = 'request' AND NOT EXISTS (SELECT 1 FROM care_requests q WHERE q.item_id = i.id AND q.triaged_at IS NOT NULL)))`
   ).all();
   return results;
