@@ -83,6 +83,11 @@ p{margin:0}
 .bell-panel .bp-foot{padding:10px 16px;border-top:1px solid var(--line);text-align:center}
 .bell-panel .bp-email{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;font-size:14px}
 .bell-panel .bp-email select{font:inherit;font-size:14px;min-height:36px;max-width:100%}
+.bell-panel .bp-alerts{text-align:left;font-size:14px}
+.bell-panel .bp-al-line{margin:0}
+.bell-panel .bp-al-state{color:var(--muted)}
+.bell-panel .bp-al-acts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}
+.bell-panel .bp-al-acts:empty{display:none}
 .hero{padding:18px 0 22px;border-bottom:1px solid var(--line);margin-bottom:6px;position:relative}
 .eyebrow .eb-sf{color:var(--muted);text-decoration:none;border-bottom:1px solid transparent}
 .eyebrow .eb-sf:hover,.eyebrow .eb-sf:focus-visible{color:var(--ink);border-bottom-color:var(--client)}
@@ -2607,15 +2612,18 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     // Phone alerts for Positive Tribes' bell (src/push.js, public/sw.js). An iPhone shows them only from the Home
     // Screen app (iOS 16.4+), so Safari gets the steps instead of a button.
     function phoneAlerts() {
-      const box = h('div', { class: 'bp-foot bp-email' });
+      // Two short lines: "Phone alerts · <state>", then the actions and what just happened.
+      const box = h('div', { class: 'bp-foot bp-alerts' });
       const note = h('span', { class: 'bp-meta', role: 'status' }, '');
-      const show = (...parts) => box.replaceChildren(h('span', {}, 'Phone alerts:'), ...parts, note);
+      const show = (status, ...actions) => box.replaceChildren(
+        h('p', { class: 'bp-al-line' }, h('b', {}, 'Phone alerts'), ' · ', h('span', { class: 'bp-al-state' }, status)),
+        h('div', { class: 'bp-al-acts' }, ...actions, note));
       const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
       if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-        show(h('span', { class: 'bp-meta' }, ios && !standalone
+        show(ios && !standalone
           ? 'In Safari, tap Share, then Add to Home Screen. Open Tribe Hub from there and turn alerts on here.'
-          : 'This browser can’t show alerts.'));
+          : 'This browser can’t show alerts.');
         return box;
       }
       const btn = (label, fn) => h('button', { class: 'bp-link', type: 'button', onclick: async () => {
@@ -2625,11 +2633,11 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       const toJSON = sub => ({ ...sub.toJSON(), label: (ios ? 'iPhone' : navigator.platform || 'Browser') + (standalone ? ' app' : '') });
       async function paintState() {
         const info = await api('/admin/push');
-        if (!info.ready) { show(h('span', { class: 'bp-meta' }, 'not set up on the server yet.')); return; }
+        if (!info.ready) { show('Not set up on the server yet.'); return; }
         const reg = await navigator.serviceWorker.register('/sw.js');
         const sub = await reg.pushManager.getSubscription();
         if (sub && Notification.permission === 'granted') {
-          show(h('span', {}, 'On for this device'),
+          show('On for this device',
             btn('Send a test', async () => { await api('/admin/push/test', { method: 'POST', body: JSON.stringify(sub.toJSON()) }); note.textContent = 'Sent'; }),
             btn('Turn off', async () => {
               await api('/admin/push/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) });
@@ -2637,8 +2645,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
             }));
           return;
         }
-        if (Notification.permission === 'denied') { show(h('span', { class: 'bp-meta' }, 'blocked. Allow notifications for Tribe Hub in Settings, then reopen it.')); return; }
-        show(btn('Turn on for this device', async () => {
+        if (Notification.permission === 'denied') { show('Blocked. Allow notifications for Tribe Hub in Settings, then reopen it.'); return; }
+        show('Off on this device', btn('Turn on', async () => {
           if (await Notification.requestPermission() !== 'granted') { await paintState(); return; }
           const ready = await navigator.serviceWorker.ready;
           const fresh = await ready.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(info.publicKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)) });
@@ -2647,8 +2655,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
           note.textContent = 'On. New items in your bell will alert this device.';
         }));
       }
-      show(h('span', { class: 'bp-meta' }, 'checking…'));
-      paintState().catch(() => show(h('span', { class: 'bp-meta' }, 'couldn’t be checked just now.')));
+      show('Checking…');
+      paintState().catch(() => show('Couldn’t be checked just now.'));
       return box;
     }
     // How often the hub emails this person (src/clientmail.js). Their own choice; saved as soon as it changes.
@@ -2691,8 +2699,18 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         if (command && /^#\/command\/inbox/.test(location.hash)) command.refresh();
       } catch (e) { showError(e.message); }
     }
+    // The panel hangs from the bell's right edge; on a phone the bell isn't at the screen's edge, so shift it back on screen.
+    function fit() {
+      const p = panel();
+      p.style.right = '';
+      if (p.hidden) return;
+      const box = p.getBoundingClientRect(), gap = 14;
+      if (box.left < gap) p.style.right = (box.left - gap) + 'px';
+    }
+    window.addEventListener('resize', fit);
     function open(show) {
       panel().hidden = !show;
+      fit();
       $('bell').setAttribute('aria-expanded', String(show));
       if (show) { drawPanel(); if (Date.now() - loadedAt > 15000) load(); }
     }
