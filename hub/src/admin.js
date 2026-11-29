@@ -22,6 +22,7 @@ import { feedbackOverview } from './feedback.js';
 import { emailFilingOverview } from './emailfix.js';
 import { pocUsage } from './pocusage.js';
 import { PLAYBOOK } from './playbook-data.js';
+import { pushAdmin } from './push.js';
 
 const OWN_ACCOUNT = 'Positive Tribes';
 const TIME_ZONE = 'America/Denver';
@@ -1043,6 +1044,8 @@ export async function handleAdmin(request, env, url, who) {
     if (reply) return reply;
     const estimate = await estimateAdmin({ request, env, url, route, path, method, who, json, body, text });
     if (estimate) return estimate;
+    const push = await pushAdmin({ request, env, route, who, json, body });
+    if (push) return push;
     const web = await webAdmin({ env, url, route, json }, today);
     if (web) return web;
     const timeline = await timelineAdmin({ request, env, route, path, method, json, body, text, taskStatus: () => taskStatus(env) });

@@ -37,12 +37,16 @@
     // visits from Cloudflare Web Analytics: the account id and the site's tag are public identifiers, the token is the
     // CF_ANALYTICS_TOKEN secret (Account Analytics: Read only; wrangler secret put).
     "WEB_HOST": "hub.positivetribes.org",
+    // Phone alerts (src/push.js): the VAPID public key (a public identifier); the private half is the VAPID_PRIVATE_KEY
+    // secret. Both come from scripts/push-keys.mjs. Blank = alerts off.
+    "VAPID_PUBLIC_KEY": "BIVEANuO8WKt29M9_Owyqn5S3AnmE3Rr4gjkAhfBp3oOjE3he2fr5wQojpplgqeC4YAlKK-GvGFHqCExCrIf7A0",
     "CF_ACCOUNT_ID": "d7e67bd9fff1850969da60348408f3f0",
     "CF_WEB_SITE_TAG": "4b2879219eb7447ca537e8b8c0175ae9"
   },
   // Patch's morning check: 12:00 UTC, 8am Eastern (7am in winter). The website digest: Mondays 14:00 UTC.
   // "30 * * * *": the support watch (src/supportwatch.js); it acts only Mon-Fri 8am-6pm Mountain.
-  "triggers": { "crons": ["0 12 * * *", "0 14 * * MON", "30 * * * *"] },
+  // "*/5 * * * *": phone alerts for Positive Tribes' bell (src/push.js; VAPID_PRIVATE_KEY is a secret).
+  "triggers": { "crons": ["0 12 * * *", "0 14 * * MON", "30 * * * *", "*/5 * * * *"] },
   // Support watch emails go only to Eric; the destination must be verified in Email Routing.
   // CLIENT_MAIL: client emails (src/clientmail.js), used only for clients whose email_mode is 'live'. It may send to any
   // address once positivetribes.org is onboarded in Email Service > Email Sending (Workers Paid), and only from hello@.

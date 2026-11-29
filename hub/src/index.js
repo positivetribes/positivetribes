@@ -11,6 +11,7 @@ import { runWebDigest } from './web.js';
 import { windowEnd } from './dates.js';
 import { pushPhaseTask, checkTestingWindows } from './phasetask.js';
 import { runEmailFiling } from './emailfix.js';
+import { runPushAlerts } from './push.js';
 import { listForClient, markRead } from './notifications.js';
 import {
   TYPE_NAMES, costLabel, planFor, ensureGrants, ledgerOf, balanceOf, canConfirm, isLive,
@@ -363,11 +364,18 @@ async function careRoute({ request, db, user, client, rawId, action, method }) {
 const WEB_CRON = '0 14 * * MON';
 // Hourly at :30; the support watch itself skips anything outside Mon-Fri 8am-6pm Mountain (src/supportwatch.js).
 const SUPPORT_CRON = '30 * * * *';
+// Every 5 minutes: phone alerts for Positive Tribes' bell (src/push.js). Three small reads when nothing is new.
+const PUSH_CRON = '*/5 * * * *';
 
 export default {
   // Patch's morning check (cron in wrangler.jsonc). runPatch refuses to run off the production host or without the key.
   // The website digest (Mondays) pulls last week's Google Analytics numbers for Today; the project digest snapshots the Map.
   async scheduled(event, env, ctx) {
+    if (event.cron === PUSH_CRON) {
+      ctx.waitUntil(runPushAlerts(env).then(r => { if (r.events || 'started' in r) console.log('push_alerts', JSON.stringify(r)); })
+        .catch(error => console.error('push_alerts_failed', error.message)));
+      return;
+    }
     if (event.cron === SUPPORT_CRON) {
       ctx.waitUntil(runSupportWatch(env).then(r => console.log('support_watch', JSON.stringify(r)))
         .catch(error => console.error('support_watch_failed', error.message)));
