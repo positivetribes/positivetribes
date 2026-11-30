@@ -12,6 +12,7 @@ Rules when using it:
 - How we keep to them (internal, 2026-11-24): tribe-status emails Eric the minute a client tool is confirmed down, with the start-by time; the hub's support watch emails him when a reply is due within 2 business hours and when it's late, creates the after-outage note Task when a tool comes back, and flags any live project with no uptime check. So every tool gets a check in `status/src/config.js` at launch. Details: `hub/CLAUDE.md` (Support watch). If a target changes, change `hub/src/businesshours.js` with the kit, care.html, support.html and the vision page.
 - Every plan gets a monthly note from its first month: what shipped, plus two suggested improvements. Create a recurring Salesforce Task for it when the plan is switched on.
 - The help desk is for the client's staff. The people who use a tool (volunteers, members, participants) get a Help page in the tool instead (vision Decision 7, Nov 20, 2026): common questions, questions emailed to the client's own people (never to Positive Tribes) and problem reports to the hub. It is not a hub feature, so promise it only in a build's scope when that build includes it. Don't promise AI answers to users' questions; that step isn't decided.
+- Always include the "Ownership and data" terms below, in every proposal, build or plan (decided by Eric 2026-11-30, after Wildlife for All's board asked who owns the tracker). The client owns its data and content. Positive Tribes owns the code, and the client gets a permanent license. Never offer to transfer code ownership without Eric's OK: it blocks reusing the work for other clients.
 - Always include "Included / Not included". It is what keeps this a software team and not an IT department.
 - Never name the AI vendor or model (Anthropic, Claude) to clients. Say "an AI service", "AI" or "our AI helper".
 - Use made-up or the client's own examples. Never name another client's tools or people.
@@ -117,6 +118,16 @@ Replace the older "up to N hours a month, unused hours do not carry over" wordin
 - Turnaround times are targets in business days, not guarantees. Positive Tribes tells {client name} ahead of planned time away and when work resumes.
 - To answer faster, Positive Tribes uses an AI service to help sort requests. Only the request's own words are sent, with email addresses and phone numbers removed. Requests that mention sign-in, payments, permissions, or personal or health data are never sent. Under the service's commercial terms, this data is not used to train its models. A person at Positive Tribes reviews every decision before {client name} sees it.
 - The monthly price may be adjusted once a year with 60 days' notice. Either side can end the plan with 60 days' notice, and {client name} always gets a full export of its data. Boost pack credits can be used until the plan's last day and are not refunded after it.
+
+---
+
+## Terms (ownership and data)
+
+Add to every proposal's Terms, whether it's a build, a plan or both:
+
+- {client name} owns all of its data and content in the tools Positive Tribes builds and runs for it, and can get a full export at any time.
+- Positive Tribes owns the code it writes and keeps improving it, so that work done for one nonprofit can help others. {client name} gets a permanent, non-exclusive license to use the tools built for it. The license continues if the plan ends.
+- When the plan ends, Positive Tribes sends a full export and deletes its copy of {client name}'s data once {client name} confirms it has received it.
 
 ---
 
