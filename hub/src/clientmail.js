@@ -6,19 +6,20 @@
 //     all three are empty.
 // Off for every client until Positive Tribes sets clients.email_mode (migration 0043): 'preview' sends every email to
 // Eric (ALERT_TO, over ALERT_MAIL) with the person named in the subject; 'live' sends to the person over CLIENT_MAIL.
-// Emails carry titles, names of phases and links only, never answers, details, screenshots or prices: the rest stays
-// behind sign-in. Each person picks all, weekly or off (users.email_pref). Failures are retried next run and emailed
+// Each waiting item shows its project, due date and the start of what it asks (emailDetail: screened, never answers,
+// screenshots, files or prices); everything else stays behind sign-in. Each person picks all, weekly or off (users.email_pref). Failures are retried next run and emailed
 // to Eric once a day. Logs carry counts only, never addresses or titles.
 import { isBusinessTime, dayMT } from './businesshours.js';
 import { windowEnd } from './dates.js';
 import { canDecideEstimate } from './estimates.js';
+import { screenRule1 } from './patch.js';
 
 const HUB = 'https://hub.positivetribes.org';
 const FROM = 'hello@positivetribes.org';
 const REPLY_TO = 'eric@positivetribes.org';
 // lookbackHours must outlast the longest gap between instant runs (Friday 5:30pm to Monday 8:30am is 63 hours); the
 // email_log keys stop repeats, and email_since still caps it for a client just turned on.
-export const MAIL = { lookbackHours: 7 * 24, testingDays: 3, listMax: 8, shippedDays: 7 };
+export const MAIL = { lookbackHours: 7 * 24, testingDays: 3, listMax: 8, shippedDays: 7, detailChars: 400 };
 // 'edited' only counts when it changed who answers a question (a question named for someone after it was added).
 const INSTANT_ACTIONS = ['added', 'edited', 'estimate_offered', 'uat_started', 'live'];
 
@@ -38,6 +39,40 @@ export const ownedBy = (owner, personName) => {
   const want = nameWords((personName || '').split(/\s+/)[0]), have = nameWords(owner);
   return want.length > 0 && want.every(w => have.includes(w));
 };
+
+// What an item asks, for the email: the start of its details, before any dated reply added below it ("Nov 25 (Tammie):
+// ..."), at most MAIL.detailChars, with https links kept whole (a link counts as its host name). Returns null, so the
+// email shows the title and link only, when the text holds anything that shouldn't sit in an inbox: health or personal
+// data (Patch's rule-1 patterns for those two), something that looks like a password or code, a card or phone number,
+// or a price. Words like "sign-in" or "donation" are fine here: the person can already see this item in the hub.
+const URL_RE = /(https:\/\/[^\s<>"'()]*[^\s<>"'().,;:!?])/;
+const PRIVATE = [/\b(password|passcode|pin|code)\s*(is\b|:|=)/i, /\b(?:\d[ -]?){13,19}\b/, /\+?\d[\d\s().-]{8,}\d/, /[$€£]\s?\d/];
+export function emailDetail(details, max = MAIL.detailChars) {
+  const s = String(details || '');
+  const reply = s.search(/^[A-Z][a-z]{2,8} \d{1,2}(, \d{4})? \([^)\n]+\):/m);
+  const t = (reply >= 0 ? s.slice(0, reply) : s).replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  const words = t.split(URL_RE).filter((_, i) => i % 2 === 0).join(' ');
+  if (screenRule1(words).some(l => l === 'health data' || l === 'personal data') || PRIVATE.some(re => re.test(words))) return null;
+  const parts = []; let used = 0;
+  for (const [i, seg] of t.split(URL_RE).entries()) {
+    if (!seg) continue;
+    if (i % 2) {
+      let host = ''; try { host = new URL(seg).hostname; } catch { continue; }
+      if (used + host.length > max) { parts.push({ text: '…' }); return parts; }
+      parts.push({ url: seg, label: host }); used += host.length; continue;
+    }
+    if (used + seg.length <= max) { parts.push({ text: seg }); used += seg.length; continue; }
+    const room = seg.slice(0, max - used), cut = room.lastIndexOf(' ');
+    parts.push({ text: (cut > 0 ? room.slice(0, cut) : room).replace(/[\s,;:.-]+$/, '') + '…' });
+    return parts;
+  }
+  return parts;
+}
+const detailText = parts => parts.map(p => p.url || p.text).join('');
+const detailHtml = parts => parts.map(p => p.url ? `<a href="${esc(p.url)}" style="color:#a8492c">${esc(p.label)}</a>` : esc(p.text)).join('');
+// The small grey line under an item: its project and due date.
+const metaOf = (project, due) => [project && oneLine(project, 60), due && 'due ' + niceDay(due)].filter(Boolean).join(' · ');
 
 // A phase event's title is only the phase ("Phase 3"); name the project too, as the testing reminders do.
 const phaseName = e => oneLine(e.project ? `${e.project} ${e.item_title}` : e.item_title);
@@ -73,12 +108,15 @@ async function testingReleases(db, clientId) {
 export function compose(client, person, { subject, intro, sections }) {
   const foot = `You get these emails because you're on ${client.name}'s Tribe Hub. To get fewer, open the bell at the top of the hub and change "Email me".`;
   const text = [`Hi ${oneLine(person.name).split(' ')[0] || 'there'},`, '', intro, '',
-    ...sections.flatMap(s => [s.title + ':', ...s.lines.map(l => `- ${l.text}\n  ${l.url}`), '']),
+    ...sections.flatMap(s => [s.title + ':', ...s.lines.map(l => [`- ${l.text}`, l.meta, l.detail && detailText(l.detail), (l.action ? l.action + ': ' : '') + l.url].filter(Boolean).join('\n  ')), '']),
     `Open your hub: ${link(client.slug, 'home')}`, '', foot].join('\n');
   const html = `<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:15px;line-height:1.5;color:#1f1f1f;max-width:560px">` +
     `<p>Hi ${esc(oneLine(person.name).split(' ')[0] || 'there')},</p><p>${esc(intro)}</p>` +
     sections.map(s => `<p style="margin:18px 0 6px;font-weight:600">${esc(s.title)}</p><ul style="margin:0;padding-left:20px">` +
-      s.lines.map(l => `<li style="margin:4px 0"><a href="${esc(l.url)}" style="color:#a8492c">${esc(l.text)}</a></li>`).join('') + '</ul>').join('') +
+      s.lines.map(l => `<li style="margin:${l.meta || l.detail ? '10px' : '4px'} 0"><a href="${esc(l.url)}" style="color:#a8492c">${esc(l.text)}</a>` +
+        (l.meta ? `<div style="color:#6b6b6b;font-size:13px">${esc(l.meta)}</div>` : '') +
+        (l.detail ? `<div style="margin-top:4px">${detailHtml(l.detail)}</div>` : '') +
+        (l.action ? `<div style="margin-top:4px"><a href="${esc(l.url)}" style="color:#a8492c;font-weight:600">${esc(l.action)} →</a></div>` : '') + '</li>').join('') + '</ul>').join('') +
     `<p style="margin-top:22px"><a href="${esc(link(client.slug, 'home'))}" style="color:#a8492c;font-weight:600">Open your hub</a></p>` +
     `<p style="margin-top:22px;color:#6b6b6b;font-size:13px">${esc(foot)}</p></div>`;
   return { subject: oneLine(subject, 160), text, html };
@@ -173,9 +211,11 @@ async function instantFor(env, client, now, out) {
   const since = [sqlTime(now - MAIL.lookbackHours * 3600e3), client.email_since || ''].sort().at(-1);
   const marks = INSTANT_ACTIONS.map(() => '?').join(', ');
   const { results: events } = await db.prepare(
-    `SELECT e.id, e.action, e.item_id, e.item_title, e.item_kind, e.detail, e.actor_email, i.owner, i.done, i.answer, i.asks_back, ce.status AS estimate, p.name AS project
+    `SELECT e.id, e.action, e.item_id, e.item_title, e.item_kind, e.detail, e.actor_email, i.owner, i.done, i.answer, i.asks_back, ce.status AS estimate, p.name AS project,
+       i.title AS item_now, i.details AS item_details, i.due_date AS item_due, ip.name AS item_project
      FROM events e
      LEFT JOIN items i ON i.id = e.item_id AND i.client_id = e.client_id AND e.item_kind NOT IN ('release', 'idea', 'document')
+     LEFT JOIN projects ip ON ip.id = i.project_id AND ip.client_id = e.client_id
      LEFT JOIN change_estimates ce ON ce.item_id = i.id AND ce.client_id = e.client_id
      LEFT JOIN releases r ON r.id = e.item_id AND r.client_id = e.client_id AND e.item_kind = 'release'
      LEFT JOIN projects p ON p.id = r.project_id
@@ -187,17 +227,20 @@ async function instantFor(env, client, now, out) {
   for (const person of people) {
     const lines = [];
     for (const e of events) {
+      // An item's line uses its title as it is now (a question reworded after it was added must not go out in its old words).
+      const title = e.item_now || e.item_title;
+      const more = { meta: metaOf(e.item_project, e.item_due), detail: emailDetail(e.item_details) };
       if (e.actor_email && e.actor_email.toLowerCase() === person.email.toLowerCase()) continue;
       // A question is told once per person (keyed by the item), whether it was named for them when added or later.
       const named = e.action === 'added' || (e.action === 'edited' && String(e.detail || '').includes('who answers'));
       if (named && e.item_kind === 'question') {
         const qkey = `question:${person.id}:${e.item_id}`;
-        if (!logged.has(qkey) && e.done === 0 && (!e.answer || e.asks_back) && ownedBy(e.owner, person.name)) lines.push({ key: qkey, group: 'For you', text: `A question for you: ${q(e.item_title)}`, url: itemLink(client.slug, e.item_id) });
+        if (!logged.has(qkey) && e.done === 0 && (!e.answer || e.asks_back) && ownedBy(e.owner, person.name)) lines.push({ key: qkey, group: 'For you', text: `A question for you: ${q(title)}`, url: itemLink(client.slug, e.item_id), ...more, action: 'Answer in your hub' });
         continue;
       }
       const key = `instant:${person.id}:${e.id}`;
       if (logged.has(key)) continue;
-      if (e.action === 'estimate_offered' && e.estimate === 'offered' && canDecideEstimate(person, plan)) lines.push({ key, group: 'For you', text: `An estimate for you to decide: ${q(e.item_title)}`, url: itemLink(client.slug, e.item_id) });
+      if (e.action === 'estimate_offered' && e.estimate === 'offered' && canDecideEstimate(person, plan)) lines.push({ key, group: 'For you', text: `An estimate for you to decide: ${q(title)}`, url: itemLink(client.slug, e.item_id), ...more, action: 'Decide in your hub' });
       else if (e.action === 'uat_started') lines.push({ key, group: 'News', text: `${phaseName(e)} is ready for you to test`, url: link(client.slug, 'home') });
       else if (e.action === 'live') lines.push({ key, group: 'News', text: `${phaseName(e)} is live`, url: link(client.slug, 'home') });
     }
@@ -232,8 +275,9 @@ async function digestFor(env, client, now, out, week, retryOnly) {
   const people = await peopleOf(db, client.id, ['all', 'weekly']);
   if (!people.length) return;
   const { results: open } = await db.prepare(
-    `SELECT i.id, i.kind, i.title, i.owner, i.status, i.proposal_state, i.due_date, i.answer, i.asks_back, ce.status AS estimate
+    `SELECT i.id, i.kind, i.title, i.details, i.owner, i.status, i.proposal_state, i.due_date, i.answer, i.asks_back, ce.status AS estimate, p.name AS project
      FROM items i LEFT JOIN change_estimates ce ON ce.item_id = i.id AND ce.client_id = i.client_id
+     LEFT JOIN projects p ON p.id = i.project_id AND p.client_id = i.client_id
      WHERE i.client_id = ? AND i.done = 0 AND i.kind IN ('question', 'change')
      ORDER BY CASE WHEN i.due_date = '' THEN 1 ELSE 0 END, i.due_date, i.id`
   ).bind(client.id).all();
@@ -259,7 +303,8 @@ async function digestFor(env, client, now, out, week, retryOnly) {
     if (!waiting.length && !testing.length && !shipped.length) { out.skipped++; continue; }
     const cap = (rows, more) => rows.length > MAIL.listMax ? [...rows.slice(0, MAIL.listMax), { text: `and ${rows.length - MAIL.listMax} more`, url: more }] : rows;
     const sections = [
-      { title: `Waiting on you (${waiting.length})`, lines: cap(waiting.map(i => ({ text: (i.estimate === 'offered' ? 'Estimate to decide: ' : i.kind === 'change' ? 'To decide: ' : '') + q(i.title) + (i.due_date ? ` (due ${niceDay(i.due_date)})` : ''), url: itemLink(client.slug, i.id) })), link(client.slug, 'waiting')) },
+      { title: `Waiting on you (${waiting.length})`, lines: cap(waiting.map(i => ({ text: (i.estimate === 'offered' ? 'Estimate to decide: ' : i.kind === 'change' ? 'To decide: ' : '') + q(i.title), url: itemLink(client.slug, i.id),
+        meta: metaOf(i.project, i.due_date), detail: emailDetail(i.details), action: i.kind === 'question' ? 'Answer in your hub' : 'Decide in your hub' })), link(client.slug, 'waiting')) },
       { title: 'In testing', lines: testing.map(r => ({ text: `${oneLine(r.label)}, testing until ${niceDay(r.ends)}`, url: link(client.slug, 'home') })) },
       { title: 'Finished last week', lines: cap(shipped.map(t => ({ text: t, url: link(client.slug, 'backlog') })), link(client.slug, 'backlog')) }
     ].filter(s => s.lines.length);
