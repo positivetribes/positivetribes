@@ -898,9 +898,12 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
 
   // While an item's editor is open, a redraw (a screenshot or file saved, a list refresh) keeps what was typed in it,
   // such as an answer not yet saved: its fields are copied across by id, only when the same item is still open.
+  // The fields are read only from the form tagged with that item (data-item): clicking Answer on a second item sets
+  // state.editing before this runs, and copying the first item's form across saved its title and answer onto the second
+  // (JG, 2026-11-30: #221 onto #220, #219 onto #192).
   function render() {
     const editing = state.editing;
-    const typed = editing != null ? [...document.querySelectorAll('#main form [id^="e-"]')]
+    const typed = editing != null ? [...document.querySelectorAll(`#main form[data-item="${CSS.escape(String(editing))}"] [id^="e-"]`)]
       .filter(f => /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) && f.type !== 'file').map(f => [f.id, f.type === 'checkbox' ? f.checked : f.value]) : [];
     renderPage();
     if (editing == null || state.editing !== editing) return;
@@ -2505,9 +2508,12 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       } catch (error) { showError(error.message); }
       button.disabled = false; button.textContent = 'Draft a reply with Patch';
     } }, 'Draft a reply with Patch');
-    return h('form', { class: 'card stack', onsubmit: async e => {
+    return h('form', { class: 'card stack', 'data-item': item.id, onsubmit: async e => {
       e.preventDefault(); state.editing = null;
-      const c = { title: title.value, details: details.value, project_id: Number(list.value) };
+      // Title and details go only when changed here, so an answer from a page loaded earlier never undoes someone else's edit.
+      const c = { project_id: Number(list.value) };
+      if (title.value !== item.title) c.title = title.value;
+      if (details.value !== item.details) c.details = details.value;
       if (asks) Object.assign(c, { owner: owner.value, answer: answer.value, done: done.checked });
       if (asksBackable && asksBack.checked !== Boolean(item.asks_back)) c.asks_back = asksBack.checked && !done.checked;
       if (replies) c.answer = answer.value;
