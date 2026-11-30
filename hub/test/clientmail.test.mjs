@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { database } from './helpers.mjs';
-import { runClientInstant, runClientDigest, ownedBy, setEmailPref } from '../src/clientmail.js';
+import { runClientInstant, runClientDigest, ownedBy, setEmailPref, emailDetail } from '../src/clientmail.js';
 
 // Tue 2026-11-24 10:00am MT (business hours); the events below are logged an hour earlier.
 const T0 = Date.parse('2026-11-24T17:00:00Z');
@@ -317,4 +317,44 @@ test('testing reminders: a preview one does not block the live one, and a moved 
   await runClientInstant(env, T0 + 3 * 3600e3);
   assert.equal(client.length, 2);
   assert.match(client[1].text, /Testing for Scheduler Phase 3 ends Fri, Nov 27/);
+});
+
+test('a waiting question shows its project, due date, what it asks and how to answer, in its current words', async () => {
+  const { h, env, client } = setup('live');
+  const q = item(h, { title: 'Please run the test on your own by Dec 12', owner: 'Tammie' });
+  h.db.prepare("UPDATE items SET due_date = '2026-12-12', details = ? WHERE id = ?").bind(
+    'No call needed: about 45 minutes. Steps are in the doc https://docs.google.com/document/d/abc/edit?tab=t.1 . It uses test copies only.\n\nNov 25 (Tammie): an earlier reply that stays in the hub.', q).run();
+  event(h, { item: q, action: 'added', title: 'When can you do a call with Eric?' });
+  await runClientInstant(env, T0);
+  const m = client[0];
+  assert.equal(m.subject, 'A question for you: “Please run the test on your own by Dec 12”', 'the title as it is now, not as it was added');
+  assert.doesNotMatch(m.text + m.html, /call with Eric|earlier reply/);
+  assert.match(m.text, /Scheduler · due Sat, Dec 12/);
+  assert.match(m.text, /No call needed: about 45 minutes\. Steps are in the doc https:\/\/docs\.google\.com\/document\/d\/abc\/edit\?tab=t\.1 \. It uses test copies only\./);
+  assert.match(m.text, /Answer in your hub: https:\/\/hub\.positivetribes\.org\/#\/uep\/backlog\/\d+/);
+  assert.match(m.html, /<a href="https:\/\/docs\.google\.com\/document\/d\/abc\/edit\?tab=t\.1" style="color:#a8492c">docs\.google\.com<\/a>/);
+  assert.match(m.html, /Answer in your hub →/);
+});
+
+test('the Monday summary shows the same detail under each waiting item', async () => {
+  const { h, env, client } = setup('live');
+  const q = item(h, { title: 'Pick reminder time', owner: 'Molly' });
+  h.db.prepare("UPDATE items SET due_date = '2026-12-04', details = 'Morning or evening reminders?' WHERE id = ?").bind(q).run();
+  await runClientDigest(env, MONDAY);
+  assert.match(client[0].text, /- “Pick reminder time”\n  Scheduler · due Fri, Dec 4\n  Morning or evening reminders\?\n  Answer in your hub: /);
+});
+
+test('what an item asks is left out when it holds private details or prices, and is cut short when long', () => {
+  for (const bad of ['Her diagnosis changed last month.', 'Call me on +1 720 555 0100.', 'The password is hunter2.', 'Card 4111 1111 1111 1111 on file.',
+    'It costs $250 extra.', 'Send her date of birth.', 'Was it the medication?']) assert.equal(emailDetail(bad), null, bad);
+  for (const ok of ['Sign in with your usual PIN, then the admin login.', 'Which donations count as grants?', 'Files from 2022 to 2026.'])
+    assert.notEqual(emailDetail(ok), null, ok);
+  assert.equal(emailDetail(''), null);
+  assert.equal(emailDetail('Nov 25 (Tammie): only a reply'), null);
+  const long = emailDetail('word '.repeat(200));
+  const text = long.map(p => p.text).join('');
+  assert.ok(text.length <= 401 && text.endsWith('…'));
+  const link = emailDetail('x'.repeat(390) + ' https://docs.google.com/a/very/long/path');
+  assert.deepEqual(link.at(-1), { text: '…' }, 'a link is never cut in half');
+  assert.deepEqual(emailDetail('See javascript:alert(1) and http://plain.example'), [{ text: 'See javascript:alert(1) and http://plain.example' }], 'only https becomes a link');
 });
