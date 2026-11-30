@@ -423,6 +423,49 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
 .cc .docform[open]>summary{padding-bottom:4px}
 .cc .docform>form{padding:0 24px 22px}
 .cc .docform .fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 14px;margin-top:6px}
+/* Plan board (#/<client>/plan, src/boards.js): columns of task cards the client ticks off and drags between columns. */
+.pb-board{max-width:100%;min-width:0;overflow:hidden}
+.pb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
+.pb-head .intro{max-width:60ch;margin-top:6px}
+.pb-progress{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:15px;color:var(--muted)}
+.pb-progress .bar{flex:0 0 180px;height:8px;border-radius:99px;background:var(--soft);overflow:hidden}
+.pb-progress .bar span{display:block;height:100%;background:var(--ok)}
+.pb-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0 4px}
+.pb-tools .check{display:flex;align-items:center;gap:6px;margin:0;font-weight:500;color:var(--muted)}
+.pb-scroll{overflow-x:auto;margin:0 -18px;padding:10px 18px 14px;scroll-snap-type:x proximity}
+.pb-lanes{display:flex;gap:14px;align-items:flex-start;min-width:min-content}
+.pb-lane{flex:0 0 272px;background:var(--soft);border-radius:14px;padding:10px;scroll-snap-align:start;min-height:120px}
+.pb-lane.drop-here{outline:3px dashed var(--client);outline-offset:-3px}
+.pb-lane h3{font-size:18px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 4px 0}
+.pb-lane h3 .n{font-family:var(--font);font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.pb-lane .note{font-size:13px;color:var(--muted);margin:2px 4px 8px}
+.pb-lane .lane-tools{display:flex;gap:6px;margin:0 4px 8px}.pb-lane .lane-tools .btn{min-height:28px;padding:2px 10px;font-size:13px}
+.pb-next a{color:var(--ink);font-weight:600}
+.pb-card{position:relative;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--client);border-radius:10px;padding:9px 10px 9px 10px;margin-bottom:8px;box-shadow:var(--shadow)}
+.pb-card[draggable=true]{cursor:grab}
+.pb-card.dragging{opacity:.4}
+.pb-card.drop-before{box-shadow:0 -4px 0 var(--client)}
+.pb-card.done{opacity:.7;border-left-color:var(--ok)}
+.pb-card.done .t{text-decoration:line-through;color:var(--muted)}
+.pb-card .row{display:flex;gap:8px;align-items:flex-start}
+.pb-card input[type=checkbox]{width:20px;height:20px;margin:2px 0 0;flex:0 0 auto;accent-color:var(--ok)}
+.pb-card .t{border:0;background:none;padding:0;text-align:left;font-weight:600;font-size:15px;line-height:1.35;flex:1;min-width:0;color:var(--ink)}
+.pb-card .t:hover{text-decoration:underline}
+.pb-card .meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0 28px}
+.pb-card .pb-link{font-size:12px;color:var(--muted)}.pb-link a{color:inherit}.pb-who,.pb-card .due{font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--soft);color:var(--muted);white-space:nowrap}
+.pb-card .due.late{background:var(--must-bg);color:var(--must)}
+.pb-card .due.soon{background:var(--nice-bg);color:var(--nice)}
+.pb-card .det{font-size:14px;color:var(--muted);margin:6px 0 0 28px;white-space:pre-wrap}
+.pb-card .by{font-size:12px;color:var(--muted);margin:4px 0 0 28px}
+.pb-form label{font-size:13px;margin:8px 0 3px}
+.pb-form input[type=date]{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.pb-form .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.pb-add{width:100%;border:1px dashed var(--muted);background:none;border-radius:10px;padding:8px;font-weight:600;color:var(--muted);min-height:40px}
+.pb-add:hover{color:var(--ink);border-color:var(--ink)}
+.pb-hidden{background:var(--nice-bg);color:var(--nice);border-radius:10px;padding:8px 12px;font-size:15px;margin-top:12px}
+.pb-card.flash{outline:3px solid var(--client);outline-offset:2px}
+.pb-tools .small{font-size:14px}
+@media (max-width:700px){.pb-lane{flex-basis:84vw}}
 /* Timeline (#/command/timeline): month axis, one row per project, bars placed by percent of the chart's width. */
 .tl-panel{margin-bottom:18px}
 .tl-scroll{overflow-x:auto;margin-top:10px;padding-bottom:4px}
@@ -657,7 +700,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     try { response = await fetch('/api' + path, { ...options, headers }); }
     catch { throw new Error('Could not reach the server. Check your connection and try again.'); }
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+    if (!response.ok) { const err = new Error(data.error || 'Something went wrong. Please try again.'); err.status = response.status; err.data = data; throw err; }
     return data;
   }
   async function act(path, options) {
@@ -704,10 +747,10 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   const itemNo = item => item.legacy_id || item.id;
 
   async function loadClient(slug) {
-    const [p, i, d, st, care] = await Promise.all([api('/c/' + slug + '/projects'), api('/c/' + slug + '/items'), api('/ideas').catch(() => ({ ideas: [] })), api('/c/' + slug + '/status').catch(() => null), api('/c/' + slug + '/care').catch(() => null)]);
+    const [p, i, d, st, care, bd] = await Promise.all([api('/c/' + slug + '/projects'), api('/c/' + slug + '/items'), api('/ideas').catch(() => ({ ideas: [] })), api('/c/' + slug + '/status').catch(() => null), api('/c/' + slug + '/care').catch(() => null), api('/c/' + slug + '/boards').catch(() => ({ boards: [] }))]);
     // How it went: the one quick question waiting for this person, if any (src/feedback.js). Never blocks the page.
     const ask = await api('/c/' + slug + '/feedback').then(r => r.ask).catch(() => null);
-    Object.assign(state, { ask, askStep: null, askScore: null, focusId: null, focusAt: 0, care, status: st, slug, client: p.client, projects: p.projects, releases: p.releases || [], documents: p.documents || [], timeline: p.timeline || [], photos: p.photos || [], items: i.items, ideas: d.ideas, preview: null, people: [] });
+    Object.assign(state, { ask, askStep: null, askScore: null, focusId: null, focusAt: 0, care, status: st, slug, client: p.client, projects: p.projects, releases: p.releases || [], documents: p.documents || [], timeline: p.timeline || [], photos: p.photos || [], boards: bd.boards || [], cardEditing: null, items: i.items, ideas: d.ideas, preview: null, people: [] });
     if (state.me.user.role === 'pt') { try { state.people = (await api('/c/' + slug + '/people')).people; } catch {} }
     document.documentElement.style.setProperty('--client', p.client.accent);
     document.title = p.client.name + ' | Positive Tribes';
@@ -729,7 +772,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     // Coming back from the command center to the same client restores its accent and title.
     document.documentElement.style.setProperty('--client', state.client.accent);
     document.title = state.client.name + ' | Positive Tribes';
-    state.view = view === 'backlog' || view === 'problems' ? 'backlog' : view === 'ideas' ? 'ideas' : view === 'documents' ? 'documents' : view === 'waiting' ? 'waiting' : view === 'timeline' ? 'timeline' : 'home';
+    state.view = view === 'backlog' || view === 'problems' ? 'backlog' : view === 'ideas' ? 'ideas' : view === 'documents' ? 'documents' : view === 'waiting' ? 'waiting' : view === 'timeline' ? 'timeline' : view === 'plan' ? 'plan' : 'home';
     // #/uep/problems opens the test problems of the project being tested (the link in UAT scripts).
     if (view === 'problems') {
       const testing = state.releases.find(r => r.stage === 'uat');
@@ -887,7 +930,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         h('a', { href: link('backlog'), ...(state.view === 'backlog' ? { 'aria-current': 'page' } : {}) }, 'Questions & changes', h('span', { class: 'badge' }, waiting ? String(waiting) : '')),
         (forYou > 0 || state.view === 'waiting') && h('a', { href: link('waiting'), ...(state.view === 'waiting' ? { 'aria-current': 'page' } : {}) }, ptOwn ? 'Waiting on them' : 'Waiting on you', h('span', { class: 'badge' }, forYou ? String(forYou) : '')),
         h('a', { href: link('documents'), ...(state.view === 'documents' ? { 'aria-current': 'page' } : {}) }, 'Documents'),
-        (state.timeline.length > 0 || state.view === 'timeline') && h('a', { href: link('timeline'), ...(state.view === 'timeline' ? { 'aria-current': 'page' } : {}) }, 'Timeline'))),
+        (state.timeline.length > 0 || state.view === 'timeline') && h('a', { href: link('timeline'), ...(state.view === 'timeline' ? { 'aria-current': 'page' } : {}) }, 'Timeline'),
+        (state.boards.length > 0 || state.view === 'plan') && h('a', { href: link('plan'), ...(state.view === 'plan' ? { 'aria-current': 'page' } : {}) }, state.boards.length === 1 ? state.boards[0].title : 'Plans'))),
       h('div', { id: 'view-slot' }, state.query ? searchView() : viewNode(isPt)));
     $('main').querySelectorAll('.badge').forEach(b => { if (!b.textContent) b.remove(); });
     // A background refresh re-renders the page; keep the cursor in the search box if it was there.
@@ -896,7 +940,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     if (arrow) { const b = [...$('main').querySelectorAll('.next-nav button')].find(x => x.getAttribute('aria-label') === arrow); if (b) b.focus(); }
   }
   function viewNode(isPt) {
-    return state.view === 'home' ? home() : state.view === 'timeline' ? timelineView() : state.view === 'waiting' ? waitingView(isPt) : state.view === 'ideas' ? ideas(isPt) : state.view === 'documents' ? (documents() || h('div', { class: 'card' }, h('h2', {}, 'Documents'), h('p', { class: 'muted' }, 'Proposals, plans and test scripts will appear here once they are shared with you.'))) : backlog(isPt);
+    return state.view === 'home' ? home() : state.view === 'timeline' ? timelineView() : state.view === 'plan' ? planView() : state.view === 'waiting' ? waitingView(isPt) : state.view === 'ideas' ? ideas(isPt) : state.view === 'documents' ? (documents() || h('div', { class: 'card' }, h('h2', {}, 'Documents'), h('p', { class: 'muted' }, 'Proposals, plans and test scripts will appear here once they are shared with you.'))) : backlog(isPt);
   }
 
   // ---- Timeline: the dates Positive Tribes chose to share (client_visible entries only; the server sends nothing else).
@@ -918,6 +962,202 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     clearTimeout(timelineResize);
     timelineResize = setTimeout(() => { if (state.mode === 'client' && state.view === 'timeline' && !state.query) render(); }, 200);
   });
+
+  // ---- Plan board (src/boards.js): task cards in columns. The client's people add, edit, tick and drag cards; Positive
+  // Tribes also makes columns and decides when the client sees a board. A preview is read-only, and shows only what the
+  // client would see.
+  const planToday = () => new Date().toLocaleDateString('en-CA');
+  const planDay = d => new Date(d.slice(0, 10) + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const daysTo = d => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(planToday() + 'T00:00:00Z')) / 864e5);
+  // "Mine": cards named for this person; Positive Tribes (not previewing) also counts cards named for Positive Tribes.
+  const myCard = c => ownedBy(c, firstName()) || (viewer().role === 'pt' && !state.preview && /positive tribes/i.test(c.owner));
+  const visibleBoards = () => state.preview ? state.boards.filter(b => b.visible !== false) : state.boards;
+  let dragCard = null;
+  const closeCardForm = () => { state.cardEditing = null; state.editing = null; };
+  async function boardAct(path, options, after) {
+    showError('');
+    try { const data = await api('/c/' + state.slug + path, options); state.boards = data.boards; boardSeen = JSON.stringify(data.boards); if (after) after(); }
+    catch (e) {
+      showError(e.message);
+      // Someone else saved this card first: take the fresh board and reopen the form on their version.
+      if (e.status === 409 && e.data && e.data.boards) {
+        state.boards = e.data.boards; boardSeen = JSON.stringify(e.data.boards);
+        const key = state.cardEditing; closeCardForm(); keepScroll(render); if (key != null) openCardForm(key);
+        return;
+      }
+    }
+    keepScroll(render);
+  }
+  // Re-rendering rebuilds the board, so keep the page and the columns scrolled where they were.
+  function keepScroll(fn) {
+    const lanes = document.querySelector('.pb-scroll'), x = lanes ? lanes.scrollLeft : 0, y = scrollY;
+    fn();
+    const again = document.querySelector('.pb-scroll'); if (again) again.scrollLeft = x;
+    scrollTo(scrollX, y);
+  }
+  // Live refresh: while the Plan tab is open and on screen, check for other people's changes every 30 seconds and when
+  // the tab comes back into view. It waits while a card is open or being dragged, so nothing moves under the viewer.
+  let boardSeen = '', boardBusy = false;
+  async function refreshBoards() {
+    if (boardBusy || document.hidden || state.mode === COMMAND || state.view !== 'plan' || !state.slug || state.query) return;
+    if (state.cardEditing != null || dragCard != null) return;
+    boardBusy = true;
+    try {
+      const slug = state.slug, data = await api('/c/' + slug + '/boards');
+      const now = JSON.stringify(data.boards);
+      if (slug === state.slug && now !== boardSeen && state.cardEditing == null && dragCard == null) {
+        boardSeen = now; state.boards = data.boards; keepScroll(render);
+      }
+    } catch { /* a missed check is retried on the next tick */ }
+    finally { boardBusy = false; }
+  }
+  setInterval(refreshBoards, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBoards(); });
+  addEventListener('focus', refreshBoards);
+  function openCardForm(key) {
+    state.cardEditing = key; state.editing = 'card-' + key; render();
+    const first = $('e-pb-title'); if (first) first.focus();
+  }
+  function moveCard(cardId, laneId, index) {
+    const body = { lane_id: laneId };
+    if (index != null) body.index = index;
+    boardAct('/cards/' + cardId, patch(body));
+  }
+  const clearDrag = () => document.querySelectorAll('.drop-before,.drop-here,.dragging').forEach(n => n.classList.remove('drop-before', 'drop-here', 'dragging'));
+
+  function cardForm(board, lane, c) {
+    const id = k => 'e-pb-' + k;
+    const pt = viewer().role === 'pt' && !state.preview;
+    const phaseName = r => { const p = state.projects.find(x => x.id === r.project_id); return (p ? p.name + ' ' : '') + 'Phase ' + r.number; };
+    return h('form', { class: 'pb-card pb-form', id: 'card-' + (c ? c.id : 'new'), onsubmit: e => {
+      e.preventDefault();
+      const b = { title: $(id('title')).value, owner: $(id('owner')).value, due_date: $(id('due')).value, details: $(id('details')).value };
+      if (pt) {
+        const no = $(id('item')).value.replace(/^#/, '').trim(), phase = $(id('phase')).value;
+        const link = no ? { item: Number(no) } : phase ? { release: Number(phase) } : null;
+        const was = c && c.link ? (c.link.item_id ? 'i' + c.link.label : 'r' + c.link.release_id) : '';
+        const now = link ? (link.item != null ? 'i#' + link.item : 'r' + link.release) : '';
+        if (now !== was) b.link = link;
+      }
+      if (c) {
+        b.rev = c.rev;
+        const to = Number($(id('lane')).value);
+        if (to !== lane.id) b.lane_id = to;
+        boardAct('/cards/' + c.id, patch(b), closeCardForm);
+      } else {
+        b.lane_id = lane.id;
+        boardAct('/boards/' + board.id + '/cards', post(b), closeCardForm);
+      }
+    } },
+      h('label', { for: id('title') }, 'What needs doing'), h('input', { type: 'text', id: id('title'), value: c ? c.title : '', maxlength: 160, required: true }),
+      h('label', { for: id('owner') }, 'Who'), h('input', { type: 'text', id: id('owner'), value: c ? c.owner : '', maxlength: 60, list: 'pb-owners', placeholder: 'A name, or Positive Tribes' }),
+      h('label', { for: id('due') }, 'Due'), h('input', { type: 'date', id: id('due'), value: c ? c.due_date : '' }),
+      c && [h('label', { for: id('lane') }, 'Column'), h('select', { id: id('lane') }, board.lanes.map(l => h('option', { value: l.id, selected: l.id === lane.id }, l.title)))],
+      h('label', { for: id('details') }, 'Notes'), h('textarea', { id: id('details'), maxlength: 2000 }, c ? c.details : ''),
+      // Positive Tribes can make a card follow a hub item or a phase, so it ticks itself when that is done.
+      pt && [h('label', { for: id('item') }, 'Ticks itself when hub item # is answered or closed'),
+        h('input', { type: 'text', id: id('item'), inputmode: 'numeric', pattern: '#?[0-9]*', maxlength: 8, placeholder: 'e.g. 155', value: c && c.link && c.link.item_id ? c.link.label.slice(1) : '' }),
+        h('label', { for: id('phase') }, 'or when this phase is signed off'),
+        h('select', { id: id('phase') }, h('option', { value: '' }, 'No phase'),
+          state.releases.map(r => h('option', { value: r.id, selected: Boolean(c && c.link && c.link.release_id === r.id) }, phaseName(r))))],
+      h('div', { class: 'acts' },
+        h('button', { class: 'btn small', type: 'submit' }, c ? 'Save' : 'Add card'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: () => { closeCardForm(); render(); } }, 'Cancel'),
+        c && c.can_delete && h('button', { class: 'btn ghost small danger', type: 'button', onclick: () => {
+          if (confirm('Delete "' + c.title + '"? To keep a record, tick it done instead.')) boardAct('/cards/' + c.id, { method: 'DELETE' }, closeCardForm);
+        } }, 'Delete')));
+  }
+
+  function cardNode(board, lane, c, ro) {
+    if (state.cardEditing === c.id) return cardForm(board, lane, c);
+    const days = c.due_date ? daysTo(c.due_date) : null;
+    const due = c.due_date && h('span', { class: 'due' + (c.done ? '' : days < 0 ? ' late' : days <= 7 ? ' soon' : '') },
+      (!c.done && days < 0 ? 'Overdue · ' : '') + planDay(c.due_date));
+    const drag = ro ? {} : {
+      draggable: 'true',
+      ondragstart: e => { dragCard = c.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(c.id)); e.currentTarget.classList.add('dragging'); },
+      ondragend: () => { dragCard = null; clearDrag(); },
+      ondragover: e => { if (dragCard == null || dragCard === c.id) return; e.preventDefault(); e.stopPropagation(); clearDrag(); e.currentTarget.classList.add('drop-before'); },
+      ondrop: e => {
+        if (dragCard == null) return;
+        e.preventDefault(); e.stopPropagation();
+        const moving = dragCard; dragCard = null; clearDrag();
+        if (moving !== c.id) moveCard(moving, lane.id, lane.cards.filter(x => x.id !== moving).findIndex(x => x.id === c.id));
+      }
+    };
+    return h('div', { class: 'pb-card' + (c.done ? ' done' : ''), id: 'card-' + c.id, ...drag },
+      h('div', { class: 'row' },
+        h('input', { type: 'checkbox', checked: c.done, disabled: ro, 'aria-label': (c.done ? 'Mark not done: ' : 'Mark done: ') + c.title,
+          onchange: e => boardAct('/cards/' + c.id, patch({ done: e.target.checked })) }),
+        ro ? h('span', { class: 't' }, c.title)
+          : h('button', { class: 't', type: 'button', title: 'Edit or move this card', onclick: () => openCardForm(c.id) }, c.title)),
+      (c.owner || due || c.link) && h('div', { class: 'meta' }, c.owner && h('span', { class: 'pb-who' }, c.owner), due,
+        c.link && h('span', { class: 'pb-link', title: c.link.item_id ? 'Ticks itself when ' + c.link.label + ' is answered or closed' : 'Ticks itself when ' + c.link.label + ' is signed off' },
+          c.link.item_id ? h('a', { href: c.link.legacy ? link('old', Number(c.link.label.slice(1))) : link('backlog', c.link.item_id), onclick: e => e.stopPropagation() }, 'Follows ' + c.link.label) : 'Follows ' + c.link.label)),
+      c.details && !c.done && h('div', { class: 'det' }, clip(c.details, 260)),
+      c.done && c.done_by && h('div', { class: 'by' }, 'Done by ' + c.done_by + (c.done_at ? ', ' + planDay(c.done_at) : '')));
+  }
+
+  function laneNode(board, lane, ro, shown) {
+    const cards = lane.cards.filter(shown);
+    const doneN = lane.cards.filter(c => c.done).length;
+    const ptTools = !ro && viewer().role === 'pt' && h('div', { class: 'lane-tools' },
+      h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
+        const title = prompt('Column name', lane.title); if (title == null) return;
+        const note = prompt('Short note under the name (dates, for example)', lane.note); if (note == null) return;
+        boardAct('/lanes/' + lane.id, patch({ title, note }));
+      } }, 'Rename'),
+      !lane.cards.length && h('button', { class: 'btn ghost small danger', type: 'button', onclick: () => { if (confirm('Remove the empty column "' + lane.title + '"?')) boardAct('/lanes/' + lane.id, { method: 'DELETE' }); } }, 'Remove'));
+    return h('section', { class: 'pb-lane', 'aria-label': lane.title,
+      ondragover: e => { if (dragCard == null) return; e.preventDefault(); if (!e.target.closest('.pb-card')) { clearDrag(); e.currentTarget.classList.add('drop-here'); } },
+      ondragleave: e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('drop-here'); },
+      ondrop: e => { if (dragCard == null) return; e.preventDefault(); const moving = dragCard; dragCard = null; clearDrag(); moveCard(moving, lane.id, null); } },
+      h('h3', {}, lane.title, h('span', { class: 'n' }, lane.cards.length ? doneN + ' of ' + lane.cards.length + ' done' : '')),
+      lane.note && h('p', { class: 'note' }, lane.note),
+      ptTools,
+      cards.map(c => cardNode(board, lane, c, ro)),
+      !ro && (state.cardEditing === 'new-' + lane.id ? cardForm(board, lane, null)
+        : h('button', { class: 'pb-add', type: 'button', onclick: () => openCardForm('new-' + lane.id) }, '+ Add a card')));
+  }
+
+  function planView() {
+    const boards = visibleBoards();
+    if (!boards.length) return h('div', { class: 'card' }, h('h2', {}, 'Plan'), h('p', { class: 'muted' }, 'Positive Tribes will share a plan here.'));
+    const board = boards.find(b => b.id === state.boardId) || boards[0];
+    const ro = Boolean(state.preview);
+    const pt = viewer().role === 'pt' && !state.preview;
+    const all = board.lanes.flatMap(l => l.cards);
+    const doneN = all.filter(c => c.done).length;
+    const pct = all.length ? Math.round(doneN / all.length * 100) : 0;
+    const shown = c => (!state.boardHideDone || !c.done) && (!state.boardMine || myCard(c));
+    // The viewer's next open cards, soonest first: what to do this week without scanning every column.
+    const mine = all.filter(c => !c.done && myCard(c)).sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999')).slice(0, 5);
+    const owners = [...new Set(all.map(c => c.owner).filter(Boolean))].sort();
+    const toggle = (key, label) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: Boolean(state[key]), onchange: e => { state[key] = e.target.checked; render(); } }), label);
+
+    return h('div', { class: 'card pb-board' },
+      boards.length > 1 && h('div', { class: 'seg', role: 'group', 'aria-label': 'Choose a plan', style: 'margin-bottom:14px' },
+        boards.map(b => h('button', { type: 'button', 'aria-pressed': String(b.id === board.id), onclick: () => { state.boardId = b.id; closeCardForm(); render(); } }, b.title))),
+      h('div', { class: 'pb-head' },
+        h('div', {}, h('h2', {}, board.title), board.intro && h('p', { class: 'muted intro' }, board.intro),
+          h('div', { class: 'pb-progress' }, h('div', { class: 'bar', role: 'img', 'aria-label': pct + '% done' }, h('span', { style: 'width:' + pct + '%' })), doneN + ' of ' + all.length + ' done')),
+        pt && h('div', { class: 'pb-tools' },
+          h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
+            const title = prompt('New column name'); if (!title) return;
+            boardAct('/boards/' + board.id + '/lanes', post({ title, note: prompt('Short note under the name (optional)') || '' }));
+          } }, '+ Column'),
+          h('button', { class: 'btn ghost small', type: 'button', onclick: () => boardAct('/boards/' + board.id, patch({ visible: !board.visible })) }, board.visible ? 'Hide from client' : 'Show to client'))),
+      pt && !board.visible && h('p', { class: 'pb-hidden' }, 'Only Positive Tribes sees this board. Use Preview as to check it, then Show to client.'),
+      mine.length > 0 && h('div', { class: 'card pb-next', style: 'margin-top:14px;box-shadow:none;background:var(--soft);border:0' },
+        h('div', { class: 'label' }, pt ? 'Next for Positive Tribes' : 'Next for you'),
+        h('ul', { style: 'margin:6px 0 0;padding-left:20px' }, mine.map(c => h('li', {},
+          h('a', { href: '#card-' + c.id, onclick: e => { e.preventDefault(); const n = $('card-' + c.id); if (n) { n.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' }); n.classList.add('flash'); setTimeout(() => n.classList.remove('flash'), 1600); } } }, c.title),
+          c.due_date && h('span', { class: 'muted' }, ' · ' + (daysTo(c.due_date) < 0 ? 'overdue, ' : '') + planDay(c.due_date)))))),
+      h('div', { class: 'pb-tools' }, toggle('boardMine', 'Only mine'), toggle('boardHideDone', 'Hide done'),
+        !ro && h('span', { class: 'muted small' }, 'Drag a card to move it, or open it to change its column.')),
+      h('datalist', { id: 'pb-owners' }, owners.map(o => h('option', { value: o }))),
+      h('div', { class: 'pb-scroll' }, h('div', { class: 'pb-lanes' }, board.lanes.map(l => laneNode(board, l, ro, shown)))));
+  }
 
   // ---- Search: every item this person can already see (state.items), in the browser; nothing new is fetched ----
   // "133" or "#133" opens that item; words match title, details and the answer or reply, all words required.

@@ -22,6 +22,7 @@ import { scoreManualTriage, careAnswer, runPatch } from './patch.js';
 import { estimatesFor, donatedTimeFor, decideEstimate, canDecideEstimate } from './estimates.js';
 import { askPhase, askCare, pendingFor, answerAsk, runFeedback } from './feedback.js';
 import { handlePhotos, listPhotos } from './photos.js';
+import { handleBoards } from './boards.js';
 import { filesFor, handleItemFiles, itemFileKeys } from './files.js';
 export { windowEnd };
 
@@ -583,6 +584,15 @@ export default {
         const client = await scope(db, user, photos[1]);
         const out = await handlePhotos({ db, env, request, url, user, client, photoId: photos[2] });
         return out.response || json(out.json, out.status || 200);
+      }
+
+      // Plan boards (src/boards.js): the client's task whiteboard on its Plan tab. Hidden boards are Positive Tribes' only.
+      const boardPath = url.pathname.match(/^\/api\/c\/([a-z0-9-]+)\/(?:boards|cards|lanes)(?:\/|$)/);
+      if (boardPath) {
+        const client = await scope(db, user, boardPath[1]);
+        const out = await handleBoards({ db, request, user, client, path: url.pathname, method, body, text });
+        if (!out) return json({ error: 'Not found.' }, 404);
+        return out.error ? json({ error: out.error, ...(out.boards ? { boards: out.boards } : {}) }, out.status) : json(out);
       }
 
       // Screenshots on an item (test problem, change, request, question): same checks as hub idea screenshots.
