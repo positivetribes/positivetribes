@@ -142,6 +142,16 @@ function cardFields(input, text, { partial }) {
 
 // Routes under /api/c/<slug>/boards... and /api/c/<slug>/cards/:id and /api/c/<slug>/lanes/:id. `client` is already
 // scoped to this person. Returns null when the path is not a board route.
+// Card changes go in the events log (item_kind 'card', item_id the card), so Positive Tribes' bell and phone alerts
+// hear about them. Actions start with card_ so client bells and client emails (fixed action lists) never pick them up.
+// Ticks and moves are folded into one row per client per day on the bell and never sent as phone alerts (admin.js,
+// push.js); adds, edits and deletes are their own rows.
+export const CARD_QUIET = ['card_done', 'card_reopened', 'card_moved'];
+function cardEvent(db, clientId, user, card, action, detail = '') {
+  return db.prepare('INSERT INTO events (client_id, item_id, action, item_title, item_kind, detail, actor_email, actor_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(clientId, card.id, action, card.title, 'card', String(detail).slice(0, 300), String(user.email || '').toLowerCase(), user.name || '');
+}
+
 export async function handleBoards({ db, request, user, client, path, method, body, text }) {
   const m = path.match(/^\/api\/c\/[a-z0-9-]+\/(boards|cards|lanes)(?:\/(\d+))?(?:\/(cards|lanes))?$/);
   if (!m) return null;
@@ -215,9 +225,10 @@ export async function handleBoards({ db, request, user, client, path, method, bo
     const f = cardFields(input, text, { partial: false });
     let link = { kind: '', id: null };
     if (input.link !== undefined) { ptOnly(user, 'links a card to an item or phase'); link = await linkOf(db, client.id, input.link); }
-    await db.prepare(`INSERT INTO plan_cards (board_id, lane_id, client_id, title, details, owner, due_date, position, added_email, link_kind, link_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM plan_cards WHERE lane_id = ?), ?, ?, ?)`)
-      .bind(board.id, lane.id, client.id, f.title, f.details, f.owner, f.due_date, lane.id, String(user.email || '').toLowerCase(), link.kind, link.id).run();
+    const made = await db.prepare(`INSERT INTO plan_cards (board_id, lane_id, client_id, title, details, owner, due_date, position, added_email, link_kind, link_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM plan_cards WHERE lane_id = ?), ?, ?, ?) RETURNING id`)
+      .bind(board.id, lane.id, client.id, f.title, f.details, f.owner, f.due_date, lane.id, String(user.email || '').toLowerCase(), link.kind, link.id).first();
+    await cardEvent(db, client.id, user, { id: made.id, title: f.title }, 'card_added', [`In ${lane.title}`, f.details].filter(Boolean).join(': ')).run();
     return done();
   }
 
@@ -244,14 +255,23 @@ export async function handleBoards({ db, request, user, client, path, method, bo
     if (input.done !== undefined && input.done !== Boolean(card.done)) {
       statements.push(db.prepare(`UPDATE plan_cards SET done = ?, done_at = ${input.done ? 'CURRENT_TIMESTAMP' : 'NULL'}, done_by = ? WHERE id = ? AND client_id = ?`)
         .bind(input.done ? 1 : 0, input.done ? (user.name || user.email || '') : '', card.id, client.id));
+      statements.push(cardEvent(db, client.id, user, f, input.done ? 'card_done' : 'card_reopened'));
     }
     if (editing) {
       statements.push(db.prepare('UPDATE plan_cards SET title = ?, details = ?, owner = ?, due_date = ?, rev = rev + 1, edited_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND client_id = ?')
         .bind(f.title, f.details, f.owner, f.due_date, user.name || user.email || '', card.id, client.id));
+      // Say what changed; a new or changed note is quoted, since that is usually the message.
+      const changed = [];
+      if (f.title !== card.title) changed.push('title');
+      if (f.owner !== card.owner) changed.push(f.owner ? `owner now ${f.owner}` : 'owner removed');
+      if (f.due_date !== card.due_date) changed.push(f.due_date ? `due ${f.due_date}` : 'due date removed');
+      if (f.details !== card.details) changed.push(f.details ? `notes: ${f.details}` : 'notes removed');
+      if (changed.length) statements.push(cardEvent(db, client.id, user, f, 'card_edited', changed.join('; ')));
     }
     if (input.lane_id !== undefined || input.index !== undefined) {
       const lane = input.lane_id === undefined ? { id: card.lane_id } : await requireLane(db, client.id, card.board_id, input.lane_id);
       statements.push(...await placeCard(db, client.id, lane.id, card.id, indexOf(input.index)));
+      if (lane.id !== card.lane_id) statements.push(cardEvent(db, client.id, user, f, 'card_moved', `To ${lane.title}`));
     }
     if (statements.length) await db.batch(statements);
     return done();
@@ -262,7 +282,7 @@ export async function handleBoards({ db, request, user, client, path, method, bo
     if (!isPt(user) && String(card.added_email).toLowerCase() !== String(user.email || '').toLowerCase()) {
       throw new InputError('Only the person who added this card can delete it. Tick it done instead.', 403);
     }
-    await db.prepare('DELETE FROM plan_cards WHERE id = ? AND client_id = ?').bind(card.id, client.id).run();
+    await db.batch([db.prepare('DELETE FROM plan_cards WHERE id = ? AND client_id = ?').bind(card.id, client.id), cardEvent(db, client.id, user, card, 'card_deleted')]);
     return done();
   }
 

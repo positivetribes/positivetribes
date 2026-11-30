@@ -8,6 +8,7 @@ import { windowEnd } from './dates.js';
 import { TIERS, BOOST, COURTESY_MANY, planFor, ensureGrants, ledgerOf, balanceOf, careRequests, todayUtc, monthOf, addYearsMonths } from './care.js';
 // One error class for the whole Worker, so a check that fails inside a shared helper (triage.js) answers 4xx here too.
 import { InputError } from './triage.js';
+import { CARD_QUIET } from './boards.js';
 import { addBusinessHours, formatMT, parseUtc, SUPPORT } from './businesshours.js';
 import { patchAdmin, patchInbox, aiCost } from './patch.js';
 import { replyAdmin } from './reply.js';
@@ -454,14 +455,29 @@ export function buildInbox(backlogs, results, cleared, ownNames) {
     const rows = new Map();
     for (const e of events) {
       if (done.has(b.key + ':' + e.id) || isOwn(e.actor, ownNames)) continue;
-      // Ideas and phases have their own ids, so they never share a row with a backlog item of the same number.
-      const key = (['idea', 'release'].includes(e.item_kind) ? e.item_kind : 'item') + ':' + e.item_id;
+      // Plan board ticks and moves fold into one row per client per day (UTC); other card changes are a row per card.
+      if (e.item_kind === 'card' && CARD_QUIET.includes(e.action)) {
+        const key = 'cardday:' + e.at.slice(0, 10), was = rows.get(key);
+        const count = { ...(was?.count || { card_done: 0, card_reopened: 0, card_moved: 0 }) };
+        count[e.action]++;
+        const titles = [...new Set([...(was?.titles || []), e.item_title])];
+        const actors = [...new Set([...(was?.actors || []), e.actor])];
+        rows.set(key, {
+          backlog: b.key, client: b.name, accountId: b.accountId, itemId: 0, action: 'card_day', kind: 'card', count, titles, actors,
+          title: 'Plan board', detail: titles.slice(0, 5).join(', ') + (titles.length > 5 ? ` and ${titles.length - 5} more` : ''),
+          actor: actors.join(', '), at: e.at.replace(' ', 'T') + (e.at.endsWith('Z') ? '' : 'Z'), url: `#/${b.hub}/plan`,
+          eventIds: [...was?.eventIds || [], e.id], added: false, answered: null
+        });
+        continue;
+      }
+      // Ideas, phases and plan cards have their own ids, so they never share a row with a backlog item of the same number.
+      const key = (['idea', 'release', 'card'].includes(e.item_kind) ? e.item_kind : 'item') + ':' + e.item_id;
       const earlier = rows.get(key);
       rows.set(key, {
         backlog: b.key, client: b.name, accountId: b.accountId, itemId: e.item_id,
         action: e.action, kind: e.item_kind, title: e.item_title, detail: e.detail, actor: e.actor,
         at: e.at.replace(' ', 'T') + (e.at.endsWith('Z') ? '' : 'Z'),
-        url: e.item_kind === 'idea' ? '#/command/ideas' : e.action === 'deleted' || !e.item_id || e.item_kind === 'release' ? b.url : `#/${b.hub}/backlog/${e.item_id}`,
+        url: e.item_kind === 'idea' ? '#/command/ideas' : e.item_kind === 'card' ? `#/${b.hub}/plan` : e.action === 'deleted' || !e.item_id || e.item_kind === 'release' ? b.url : `#/${b.hub}/backlog/${e.item_id}`,
         eventIds: [...earlier?.eventIds || [], e.id],
         // An item added and then changed before Eric looked still reads as new.
         added: earlier?.added || e.action === 'added',
