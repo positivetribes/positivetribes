@@ -32,13 +32,41 @@ const indexOf = value => {
   return value;
 };
 
+// Linked cards tick themselves: a card following a hub item is done once the item is closed or its question answered
+// (an answer that asks something back doesn't count); one following a phase is done once the phase is signed off or
+// live. Each card ticks itself only once (link_fired), so someone can untick it and it stays unticked.
+export async function syncLinks(db, clientId) {
+  await db.prepare(`UPDATE plan_cards SET done = 1, done_at = CURRENT_TIMESTAMP, done_by = 'Tribe Hub', link_fired = 1
+    WHERE client_id = ?1 AND link_fired = 0 AND done = 0 AND (
+      (link_kind = 'item' AND EXISTS (SELECT 1 FROM items i WHERE i.id = plan_cards.link_id AND i.client_id = ?1
+        AND (i.done = 1 OR (i.kind = 'question' AND i.answer <> '' AND i.asks_back = 0))))
+      OR (link_kind = 'release' AND EXISTS (SELECT 1 FROM releases r WHERE r.id = plan_cards.link_id AND r.client_id = ?1
+        AND r.stage IN ('signed_off', 'live'))))`).bind(clientId).run();
+  // A card ticked by hand before its link fired should not tick itself later, after someone unticks it.
+  await db.prepare(`UPDATE plan_cards SET link_fired = 1 WHERE client_id = ? AND link_kind <> '' AND link_fired = 0 AND done = 1`).bind(clientId).run();
+}
+
+// What a link shows on the card: "#155" for an item (its client-shown number) or "Scheduler Phase 4" for a phase.
+async function linkLabels(db, clientId) {
+  const [items, releases] = await Promise.all([
+    db.prepare(`SELECT i.id, i.legacy_id, COALESCE(i.legacy_id, i.id) AS no FROM items i WHERE i.client_id = ? AND i.id IN (SELECT link_id FROM plan_cards WHERE client_id = ? AND link_kind = 'item')`).bind(clientId, clientId).all(),
+    db.prepare(`SELECT r.id, r.number, p.name FROM releases r JOIN projects p ON p.id = r.project_id WHERE r.client_id = ? AND r.id IN (SELECT link_id FROM plan_cards WHERE client_id = ? AND link_kind = 'release')`).bind(clientId, clientId).all()
+  ]);
+  return {
+    item: new Map(items.results.map(i => [i.id, { item_id: i.id, label: '#' + i.no, legacy: i.legacy_id != null }])),
+    release: new Map(releases.results.map(r => [r.id, { release_id: r.id, label: r.name + ' Phase ' + r.number }]))
+  };
+}
+
 // The boards this person may see, each with its columns and cards in order.
 export async function listBoards(db, clientId, user) {
   const pt = isPt(user);
+  await syncLinks(db, clientId);
+  const labels = await linkLabels(db, clientId);
   const [boards, lanes, cards] = await Promise.all([
     db.prepare(`SELECT id, project_id, title, intro, visible FROM plan_boards WHERE client_id = ? ${pt ? '' : 'AND visible = 1'} ORDER BY position, id`).bind(clientId).all(),
     db.prepare('SELECT id, board_id, title, note FROM plan_lanes WHERE client_id = ? ORDER BY position, id').bind(clientId).all(),
-    db.prepare(`SELECT id, board_id, lane_id, title, details, owner, due_date, done, done_at, done_by, added_email, updated_at
+    db.prepare(`SELECT id, board_id, lane_id, title, details, owner, due_date, done, done_at, done_by, added_email, updated_at, rev, edited_by, link_kind, link_id
       FROM plan_cards WHERE client_id = ? ORDER BY position, id`).bind(clientId).all()
   ]);
   const me = String(user.email || '').toLowerCase();
@@ -46,8 +74,9 @@ export async function listBoards(db, clientId, user) {
     id: b.id, project_id: b.project_id, title: b.title, intro: b.intro, ...(pt ? { visible: Boolean(b.visible) } : {}),
     lanes: lanes.results.filter(l => l.board_id === b.id).map(l => ({
       id: l.id, title: l.title, note: l.note,
-      cards: cards.results.filter(c => c.lane_id === l.id).map(({ added_email, board_id, lane_id, ...c }) => ({
-        ...c, done: Boolean(c.done), can_delete: pt || (Boolean(added_email) && added_email.toLowerCase() === me)
+      cards: cards.results.filter(c => c.lane_id === l.id).map(({ added_email, board_id, lane_id, link_kind, link_id, ...c }) => ({
+        ...c, done: Boolean(c.done), can_delete: pt || (Boolean(added_email) && added_email.toLowerCase() === me),
+        link: (link_kind && labels[link_kind].get(link_id)) || null
       }))
     }))
   }));
@@ -81,6 +110,25 @@ async function placeCard(db, clientId, laneId, cardId, index) {
   const order = results.map(r => r.id);
   order.splice(index == null ? order.length : Math.min(index, order.length), 0, cardId);
   return order.map((id, n) => db.prepare('UPDATE plan_cards SET lane_id = ?, position = ? WHERE id = ? AND client_id = ?').bind(laneId, n, id, clientId));
+}
+
+// A link chosen by Positive Tribes: null clears it, { item: <client-shown #> } or { release: <phase id> } sets it.
+async function linkOf(db, clientId, link) {
+  if (link === null) return { kind: '', id: null };
+  if (typeof link !== 'object' || Array.isArray(link)) throw new InputError('Choose what this card follows.');
+  if (link.item != null) {
+    const no = idOf(link.item, 'Item number');
+    const row = await db.prepare('SELECT id FROM items WHERE client_id = ? AND (legacy_id = ?2 OR (legacy_id IS NULL AND id = ?2)) ORDER BY legacy_id IS NULL LIMIT 1')
+      .bind(clientId, no).first();
+    if (!row) throw new InputError(`There is no item #${no} in this workspace.`);
+    return { kind: 'item', id: row.id };
+  }
+  if (link.release != null) {
+    const id = idOf(link.release, 'Phase');
+    if (!await db.prepare('SELECT 1 FROM releases WHERE id = ? AND client_id = ?').bind(id, clientId).first()) throw new InputError('That phase is not one of this client\'s.');
+    return { kind: 'release', id };
+  }
+  throw new InputError('Choose what this card follows.');
 }
 
 function cardFields(input, text, { partial }) {
@@ -165,9 +213,11 @@ export async function handleBoards({ db, request, user, client, path, method, bo
     const count = await db.prepare('SELECT COUNT(*) AS n FROM plan_cards WHERE board_id = ? AND client_id = ?').bind(board.id, client.id).first();
     if (count.n >= MAX_CARDS) throw new InputError(`A board can hold at most ${MAX_CARDS} cards.`);
     const f = cardFields(input, text, { partial: false });
-    await db.prepare(`INSERT INTO plan_cards (board_id, lane_id, client_id, title, details, owner, due_date, position, added_email)
-      VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM plan_cards WHERE lane_id = ?), ?)`)
-      .bind(board.id, lane.id, client.id, f.title, f.details, f.owner, f.due_date, lane.id, String(user.email || '').toLowerCase()).run();
+    let link = { kind: '', id: null };
+    if (input.link !== undefined) { ptOnly(user, 'links a card to an item or phase'); link = await linkOf(db, client.id, input.link); }
+    await db.prepare(`INSERT INTO plan_cards (board_id, lane_id, client_id, title, details, owner, due_date, position, added_email, link_kind, link_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM plan_cards WHERE lane_id = ?), ?, ?, ?)`)
+      .bind(board.id, lane.id, client.id, f.title, f.details, f.owner, f.due_date, lane.id, String(user.email || '').toLowerCase(), link.kind, link.id).run();
     return done();
   }
 
@@ -175,19 +225,35 @@ export async function handleBoards({ db, request, user, client, path, method, bo
     const card = await requireCard(db, client.id, user, rawId);
     const input = await body(request);
     if (input.done !== undefined && typeof input.done !== 'boolean') throw new InputError('Choose done or not done.');
-    const f = { ...card, ...cardFields(input, text, { partial: true }) };
+    const words = cardFields(input, text, { partial: true });
+    const editing = Object.keys(words).length > 0;
+    // An edit names the rev it started from; if someone else saved the card since, refuse and send the fresh board.
+    if (editing && input.rev !== undefined) {
+      if (!Number.isSafeInteger(input.rev) || input.rev < 0) throw new InputError('Reload the page and try again.');
+      if (input.rev !== card.rev) {
+        return { error: `${card.edited_by || 'Someone'} changed this card while you were editing it. Their version is in the form now: make your change again if it is still needed.`, status: 409, ...(await done()) };
+      }
+    }
+    const f = { ...card, ...words };
     const statements = [];
+    if (input.link !== undefined) {
+      ptOnly(user, 'links a card to an item or phase');
+      const link = await linkOf(db, client.id, input.link);
+      statements.push(db.prepare('UPDATE plan_cards SET link_kind = ?, link_id = ?, link_fired = 0 WHERE id = ? AND client_id = ?').bind(link.kind, link.id, card.id, client.id));
+    }
     if (input.done !== undefined && input.done !== Boolean(card.done)) {
       statements.push(db.prepare(`UPDATE plan_cards SET done = ?, done_at = ${input.done ? 'CURRENT_TIMESTAMP' : 'NULL'}, done_by = ? WHERE id = ? AND client_id = ?`)
         .bind(input.done ? 1 : 0, input.done ? (user.name || user.email || '') : '', card.id, client.id));
     }
-    statements.push(db.prepare('UPDATE plan_cards SET title = ?, details = ?, owner = ?, due_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND client_id = ?')
-      .bind(f.title, f.details, f.owner, f.due_date, card.id, client.id));
+    if (editing) {
+      statements.push(db.prepare('UPDATE plan_cards SET title = ?, details = ?, owner = ?, due_date = ?, rev = rev + 1, edited_by = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND client_id = ?')
+        .bind(f.title, f.details, f.owner, f.due_date, user.name || user.email || '', card.id, client.id));
+    }
     if (input.lane_id !== undefined || input.index !== undefined) {
       const lane = input.lane_id === undefined ? { id: card.lane_id } : await requireLane(db, client.id, card.board_id, input.lane_id);
       statements.push(...await placeCard(db, client.id, lane.id, card.id, indexOf(input.index)));
     }
-    await db.batch(statements);
+    if (statements.length) await db.batch(statements);
     return done();
   }
 

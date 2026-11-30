@@ -120,3 +120,44 @@ test('only the person who added a card, or Positive Tribes, deletes it; columns 
   assert.equal((await call(MOLLY, `c/uep/cards/${card.id}`, 'DELETE')).status, 200);
   assert.equal((await call(ERIC, `c/uep/lanes/${a}`, 'DELETE')).status, 200);
 });
+
+test('an edit made from an old copy of a card is refused, not silently overwritten', async () => {
+  const { call } = setup();
+  const { id, a } = await board(call);
+  await call(ERIC, `c/uep/boards/${id}`, 'PATCH', { visible: true });
+  const card = (await call(MOLLY, `c/uep/boards/${id}/cards`, 'POST', { lane_id: a, title: 'Webinar dates' })).body.boards[0].lanes[0].cards[0];
+  assert.equal(card.rev, 0);
+  const first = await call(TAMMIE, `c/uep/cards/${card.id}`, 'PATCH', { title: 'Webinar dates: Jan 6', rev: 0 });
+  assert.equal(first.status, 200);
+  const stale = await call(MOLLY, `c/uep/cards/${card.id}`, 'PATCH', { title: 'Webinar dates: Jan 7', rev: 0 });
+  assert.equal(stale.status, 409);
+  assert.match(stale.body.error, /Tammie changed this card/);
+  assert.equal(stale.body.boards[0].lanes[0].cards[0].title, 'Webinar dates: Jan 6', 'the fresh board comes back');
+  // Ticking and moving never clash with an edit.
+  assert.equal((await call(MOLLY, `c/uep/cards/${card.id}`, 'PATCH', { done: true })).status, 200);
+  assert.equal((await call(MOLLY, `c/uep/cards/${card.id}`, 'PATCH', { title: 'Webinar dates: Jan 7', rev: 1 })).status, 200);
+});
+
+test('a card following a hub item or phase ticks itself once', async () => {
+  const { call, sqlite } = setup();
+  const { id, a } = await board(call);
+  await call(ERIC, `c/uep/boards/${id}`, 'PATCH', { visible: true });
+  sqlite.exec(`INSERT INTO items (client_id, project_id, kind, title, legacy_id, tier, position) VALUES (1, 1, 'question', 'Privacy wording?', 155, 'must', 1), (2, 2, 'question', 'Other client', 156, 'must', 1);
+    INSERT INTO releases (client_id, project_id, number, stage) VALUES (1, 1, 4, 'uat'), (2, 2, 1, 'uat');`);
+  // Only Positive Tribes links, and only to this client's own items and phases.
+  assert.equal((await call(MOLLY, `c/uep/boards/${id}/cards`, 'POST', { lane_id: a, title: 'x', link: { item: 155 } })).status, 403);
+  assert.equal((await call(ERIC, `c/uep/boards/${id}/cards`, 'POST', { lane_id: a, title: 'x', link: { item: 156 } })).status, 400);
+  assert.equal((await call(ERIC, `c/uep/boards/${id}/cards`, 'POST', { lane_id: a, title: 'x', link: { release: 2 } })).status, 400);
+  await call(ERIC, `c/uep/boards/${id}/cards`, 'POST', { lane_id: a, title: 'Jack approves wording', link: { item: 155 } });
+  const made = await call(ERIC, `c/uep/boards/${id}/cards`, 'POST', { lane_id: a, title: 'Phase 4 sign-off', link: { release: 1 } });
+  const [privacy, phase] = made.body.boards[0].lanes[0].cards;
+  assert.deepEqual([privacy.link.label, phase.link.label], ['#155', 'Scheduler Phase 4']);
+  assert.equal(privacy.done, false);
+  sqlite.exec(`UPDATE items SET answer = 'Yes, approved' WHERE legacy_id = 155; UPDATE releases SET stage = 'signed_off' WHERE id = 1;`);
+  let cards = (await call(MOLLY, 'c/uep/boards')).body.boards[0].lanes[0].cards;
+  assert.deepEqual(cards.map(c => [c.done, c.done_by]), [[true, 'Tribe Hub'], [true, 'Tribe Hub']]);
+  // Unticked by hand, it stays unticked.
+  await call(MOLLY, `c/uep/cards/${privacy.id}`, 'PATCH', { done: false });
+  cards = (await call(MOLLY, 'c/uep/boards')).body.boards[0].lanes[0].cards;
+  assert.equal(cards[0].done, false);
+});

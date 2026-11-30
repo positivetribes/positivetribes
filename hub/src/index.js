@@ -592,7 +592,7 @@ export default {
         const client = await scope(db, user, boardPath[1]);
         const out = await handleBoards({ db, request, user, client, path: url.pathname, method, body, text });
         if (!out) return json({ error: 'Not found.' }, 404);
-        return out.error ? json({ error: out.error }, out.status) : json(out);
+        return out.error ? json({ error: out.error, ...(out.boards ? { boards: out.boards } : {}) }, out.status) : json(out);
       }
 
       // Screenshots on an item (test problem, change, request, question): same checks as hub idea screenshots.

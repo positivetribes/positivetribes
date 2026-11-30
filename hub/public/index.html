@@ -452,7 +452,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
 .pb-card .t{border:0;background:none;padding:0;text-align:left;font-weight:600;font-size:15px;line-height:1.35;flex:1;min-width:0;color:var(--ink)}
 .pb-card .t:hover{text-decoration:underline}
 .pb-card .meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0 28px}
-.pb-card .pb-who,.pb-card .due{font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--soft);color:var(--muted);white-space:nowrap}
+.pb-card .pb-link{font-size:12px;color:var(--muted)}.pb-link a{color:inherit}.pb-who,.pb-card .due{font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--soft);color:var(--muted);white-space:nowrap}
 .pb-card .due.late{background:var(--must-bg);color:var(--must)}
 .pb-card .due.soon{background:var(--nice-bg);color:var(--nice)}
 .pb-card .det{font-size:14px;color:var(--muted);margin:6px 0 0 28px;white-space:pre-wrap}
@@ -700,7 +700,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     try { response = await fetch('/api' + path, { ...options, headers }); }
     catch { throw new Error('Could not reach the server. Check your connection and try again.'); }
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+    if (!response.ok) { const err = new Error(data.error || 'Something went wrong. Please try again.'); err.status = response.status; err.data = data; throw err; }
     return data;
   }
   async function act(path, options) {
@@ -976,10 +976,44 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   const closeCardForm = () => { state.cardEditing = null; state.editing = null; };
   async function boardAct(path, options, after) {
     showError('');
-    try { const data = await api('/c/' + state.slug + path, options); state.boards = data.boards; if (after) after(); }
-    catch (e) { showError(e.message); }
-    render();
+    try { const data = await api('/c/' + state.slug + path, options); state.boards = data.boards; boardSeen = JSON.stringify(data.boards); if (after) after(); }
+    catch (e) {
+      showError(e.message);
+      // Someone else saved this card first: take the fresh board and reopen the form on their version.
+      if (e.status === 409 && e.data && e.data.boards) {
+        state.boards = e.data.boards; boardSeen = JSON.stringify(e.data.boards);
+        const key = state.cardEditing; closeCardForm(); keepScroll(render); if (key != null) openCardForm(key);
+        return;
+      }
+    }
+    keepScroll(render);
   }
+  // Re-rendering rebuilds the board, so keep the page and the columns scrolled where they were.
+  function keepScroll(fn) {
+    const lanes = document.querySelector('.pb-scroll'), x = lanes ? lanes.scrollLeft : 0, y = scrollY;
+    fn();
+    const again = document.querySelector('.pb-scroll'); if (again) again.scrollLeft = x;
+    scrollTo(scrollX, y);
+  }
+  // Live refresh: while the Plan tab is open and on screen, check for other people's changes every 30 seconds and when
+  // the tab comes back into view. It waits while a card is open or being dragged, so nothing moves under the viewer.
+  let boardSeen = '', boardBusy = false;
+  async function refreshBoards() {
+    if (boardBusy || document.hidden || state.mode === COMMAND || state.view !== 'plan' || !state.slug || state.query) return;
+    if (state.cardEditing != null || dragCard != null) return;
+    boardBusy = true;
+    try {
+      const slug = state.slug, data = await api('/c/' + slug + '/boards');
+      const now = JSON.stringify(data.boards);
+      if (slug === state.slug && now !== boardSeen && state.cardEditing == null && dragCard == null) {
+        boardSeen = now; state.boards = data.boards; keepScroll(render);
+      }
+    } catch { /* a missed check is retried on the next tick */ }
+    finally { boardBusy = false; }
+  }
+  setInterval(refreshBoards, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBoards(); });
+  addEventListener('focus', refreshBoards);
   function openCardForm(key) {
     state.cardEditing = key; state.editing = 'card-' + key; render();
     const first = $('e-pb-title'); if (first) first.focus();
@@ -993,10 +1027,20 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
 
   function cardForm(board, lane, c) {
     const id = k => 'e-pb-' + k;
+    const pt = viewer().role === 'pt' && !state.preview;
+    const phaseName = r => { const p = state.projects.find(x => x.id === r.project_id); return (p ? p.name + ' ' : '') + 'Phase ' + r.number; };
     return h('form', { class: 'pb-card pb-form', id: 'card-' + (c ? c.id : 'new'), onsubmit: e => {
       e.preventDefault();
       const b = { title: $(id('title')).value, owner: $(id('owner')).value, due_date: $(id('due')).value, details: $(id('details')).value };
+      if (pt) {
+        const no = $(id('item')).value.replace(/^#/, '').trim(), phase = $(id('phase')).value;
+        const link = no ? { item: Number(no) } : phase ? { release: Number(phase) } : null;
+        const was = c && c.link ? (c.link.item_id ? 'i' + c.link.label : 'r' + c.link.release_id) : '';
+        const now = link ? (link.item != null ? 'i#' + link.item : 'r' + link.release) : '';
+        if (now !== was) b.link = link;
+      }
       if (c) {
+        b.rev = c.rev;
         const to = Number($(id('lane')).value);
         if (to !== lane.id) b.lane_id = to;
         boardAct('/cards/' + c.id, patch(b), closeCardForm);
@@ -1010,6 +1054,12 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       h('label', { for: id('due') }, 'Due'), h('input', { type: 'date', id: id('due'), value: c ? c.due_date : '' }),
       c && [h('label', { for: id('lane') }, 'Column'), h('select', { id: id('lane') }, board.lanes.map(l => h('option', { value: l.id, selected: l.id === lane.id }, l.title)))],
       h('label', { for: id('details') }, 'Notes'), h('textarea', { id: id('details'), maxlength: 2000 }, c ? c.details : ''),
+      // Positive Tribes can make a card follow a hub item or a phase, so it ticks itself when that is done.
+      pt && [h('label', { for: id('item') }, 'Ticks itself when hub item # is answered or closed'),
+        h('input', { type: 'text', id: id('item'), inputmode: 'numeric', pattern: '#?[0-9]*', maxlength: 8, placeholder: 'e.g. 155', value: c && c.link && c.link.item_id ? c.link.label.slice(1) : '' }),
+        h('label', { for: id('phase') }, 'or when this phase is signed off'),
+        h('select', { id: id('phase') }, h('option', { value: '' }, 'No phase'),
+          state.releases.map(r => h('option', { value: r.id, selected: Boolean(c && c.link && c.link.release_id === r.id) }, phaseName(r))))],
       h('div', { class: 'acts' },
         h('button', { class: 'btn small', type: 'submit' }, c ? 'Save' : 'Add card'),
         h('button', { class: 'btn ghost small', type: 'button', onclick: () => { closeCardForm(); render(); } }, 'Cancel'),
@@ -1041,7 +1091,9 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
           onchange: e => boardAct('/cards/' + c.id, patch({ done: e.target.checked })) }),
         ro ? h('span', { class: 't' }, c.title)
           : h('button', { class: 't', type: 'button', title: 'Edit or move this card', onclick: () => openCardForm(c.id) }, c.title)),
-      (c.owner || due) && h('div', { class: 'meta' }, c.owner && h('span', { class: 'pb-who' }, c.owner), due),
+      (c.owner || due || c.link) && h('div', { class: 'meta' }, c.owner && h('span', { class: 'pb-who' }, c.owner), due,
+        c.link && h('span', { class: 'pb-link', title: c.link.item_id ? 'Ticks itself when ' + c.link.label + ' is answered or closed' : 'Ticks itself when ' + c.link.label + ' is signed off' },
+          c.link.item_id ? h('a', { href: c.link.legacy ? link('old', Number(c.link.label.slice(1))) : link('backlog', c.link.item_id), onclick: e => e.stopPropagation() }, 'Follows ' + c.link.label) : 'Follows ' + c.link.label)),
       c.details && !c.done && h('div', { class: 'det' }, clip(c.details, 260)),
       c.done && c.done_by && h('div', { class: 'by' }, 'Done by ' + c.done_by + (c.done_at ? ', ' + planDay(c.done_at) : '')));
   }

@@ -9,7 +9,9 @@
 // Keep each client's JSON with that client's own files, not in this public repo: it names their people and sites.
 //
 // JSON: { "client": "<slug>", "project_slug": "<optional>", "title": "...", "intro": "...",
-//         "lanes": [{ "title": "...", "note": "...", "cards": [{ "title", "owner", "due_date", "details", "done", "done_by", "done_at" }] }] }
+//         "lanes": [{ "title": "...", "note": "...", "cards": [{ "title", "owner", "due_date", "details", "done", "done_by", "done_at", "link" }] }] }
+// "link" (optional) makes a card tick itself: { "item": 155 } (the client-shown #, once answered or closed) or
+// { "phase": 4 } (that phase of project_slug, once signed off or live).
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -44,6 +46,11 @@ for (const lane of board.lanes) {
     str(c.owner, 60, 'owner'); str(c.details, 2000, 'details'); str(c.done_by, 60, 'done_by');
     if (c.due_date && !isDay(c.due_date)) fail(`bad due_date ${c.due_date}.`);
     if (c.done_at && !isDay(c.done_at)) fail(`bad done_at ${c.done_at}.`);
+    if (c.link != null) {
+      const ok = c.link && typeof c.link === 'object' && Object.keys(c.link).length === 1 && Number.isSafeInteger(c.link.item ?? c.link.phase) && (c.link.item ?? c.link.phase) > 0;
+      if (!ok) fail(`bad link on "${c.title}": use { "item": <#> } or { "phase": <number> }.`);
+      if (c.link.phase != null && !board.project_slug) fail('a phase link needs project_slug.');
+    }
   }
 }
 if (total > 400) fail('a board can hold at most 400 cards.');
@@ -60,6 +67,15 @@ if (board.project_slug) {
   if (!p) fail(`no project ${board.project_slug} for ${client.name}.`);
   projectId = p.id;
 }
+// Each link becomes a row id now, so a missing item or phase stops the load instead of leaving a dead link.
+const links = new Map();
+for (const c of board.lanes.flatMap(l => l.cards || []).filter(c => c.link)) {
+  const [row] = c.link.item != null
+    ? query(`SELECT id FROM items WHERE client_id = ${client.id} AND (legacy_id = ${c.link.item} OR (legacy_id IS NULL AND id = ${c.link.item})) ORDER BY legacy_id IS NULL LIMIT 1`)
+    : query(`SELECT id FROM releases WHERE client_id = ${client.id} AND project_id = ${projectId} AND number = ${c.link.phase}`);
+  if (!row) fail(`"${c.title}" follows ${c.link.item != null ? 'item #' + c.link.item : 'phase ' + c.link.phase}, which ${client.name} does not have.`);
+  links.set(c, { kind: c.link.item != null ? 'item' : 'release', id: row.id });
+}
 if (query(`SELECT id FROM plan_boards WHERE client_id = ${client.id} AND title = ${q(board.title)}`).length) fail(`${client.name} already has a board called "${board.title}".`);
 
 // One file, run as one batch: the board, then each column, then its cards (sorted by due date; undated last).
@@ -69,13 +85,15 @@ board.lanes.forEach((lane, n) => {
   sql.push(`INSERT INTO plan_lanes (board_id, client_id, title, note, position) VALUES (${boardRef}, ${client.id}, ${q(lane.title)}, ${q(lane.note)}, ${n + 1});`);
   const laneRef = `(SELECT id FROM plan_lanes WHERE board_id = ${boardRef} AND position = ${n + 1})`;
   [...(lane.cards || [])].sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999')).forEach((c, i) => {
-    sql.push(`INSERT INTO plan_cards (board_id, lane_id, client_id, title, details, owner, due_date, done, done_at, done_by, position) VALUES (${boardRef}, ${laneRef}, ${client.id}, ${q(c.title)}, ${q(c.details)}, ${q(c.owner)}, ${q(c.due_date)}, ${c.done ? 1 : 0}, ${c.done ? q(c.done_at || new Date().toISOString().slice(0, 10)) : 'NULL'}, ${q(c.done ? c.done_by : '')}, ${i});`);
+    const link = links.get(c);
+    sql.push(`INSERT INTO plan_cards (board_id, lane_id, client_id, title, details, owner, due_date, done, done_at, done_by, position, link_kind, link_id, link_fired) VALUES (${boardRef}, ${laneRef}, ${client.id}, ${q(c.title)}, ${q(c.details)}, ${q(c.owner)}, ${q(c.due_date)}, ${c.done ? 1 : 0}, ${c.done ? q(c.done_at || new Date().toISOString().slice(0, 10)) : 'NULL'}, ${q(c.done ? c.done_by : '')}, ${i}, ${q(link ? link.kind : '')}, ${link ? link.id : 'NULL'}, ${c.done && link ? 1 : 0});`);
   });
 });
 const out = join(mkdtempSync(join(tmpdir(), 'board-seed-')), 'board.sql');
 writeFileSync(out, sql.join('\n') + '\n');
 console.log(`${client.name}: "${board.title}" with ${board.lanes.length} columns and ${total} cards, hidden from the client, into ${db}${local ? ' (local)' : ''}.`);
 for (const lane of board.lanes) console.log(`  ${lane.title}: ${(lane.cards || []).length} cards`);
+if (links.size) console.log(`  ${links.size} cards tick themselves: ` + [...links.keys()].map(c => c.link.item != null ? '#' + c.link.item : 'phase ' + c.link.phase).join(', '));
 if (!apply) { console.log(`Dry run. SQL in ${out}. Add --apply to load it.`); process.exit(0); }
 wrangler(['--file', out, '--yes']);
 const [made] = query(`SELECT b.id, (SELECT COUNT(*) FROM plan_cards WHERE board_id = b.id) AS cards FROM plan_boards b WHERE b.client_id = ${client.id} AND b.title = ${q(board.title)}`);
