@@ -161,3 +161,35 @@ test('a card following a hub item or phase ticks itself once', async () => {
   cards = (await call(MOLLY, 'c/uep/boards')).body.boards[0].lanes[0].cards;
   assert.equal(cards[0].done, false);
 });
+
+test('board changes reach Positive Tribes\' bell: edits one row per card, ticks and moves one row a day', async () => {
+  const { call, sqlite } = setup();
+  const { buildInbox } = await import('../src/admin.js');
+  const { messageFor } = await import('../src/push.js');
+  const { id, a, b } = await board(call);
+  await call(ERIC, `c/uep/boards/${id}`, 'PATCH', { visible: true });
+  await call(ERIC, `c/uep/boards/${id}/cards`, 'POST', { lane_id: a, title: 'Webinar dates' });
+  await call(ERIC, `c/uep/boards/${id}/cards`, 'POST', { lane_id: a, title: 'Logos' });
+  await call(MOLLY, `c/uep/boards/${id}/cards`, 'POST', { lane_id: a, title: 'Call Doug' });
+  await call(MOLLY, 'c/uep/cards/1', 'PATCH', { details: 'Jan 6 works better', rev: 0 });
+  await call(MOLLY, 'c/uep/cards/1', 'PATCH', { done: true });
+  await call(TAMMIE, 'c/uep/cards/2', 'PATCH', { done: true });
+  await call(MOLLY, 'c/uep/cards/2', 'PATCH', { lane_id: b, index: 0 });
+  await call(MOLLY, 'c/uep/cards/2', 'PATCH', { index: 0 }); // a reorder in the same column is not news
+  const events = sqlite.prepare("SELECT id, item_id, action, item_title, item_kind, detail, COALESCE(NULLIF(actor_name, ''), actor_email) AS actor, at, actor_email FROM events ORDER BY id").all();
+  const fromClient = events.filter(e => e.actor_email !== ERIC);
+  assert.deepEqual(fromClient.map(e => e.action), ['card_added', 'card_edited', 'card_done', 'card_done', 'card_moved']);
+  assert.equal(fromClient[1].detail, 'notes: Jan 6 works better');
+  const inbox = buildInbox([{ key: 'uep-hub', name: 'UEP', url: '#/uep/home', hub: 'uep' }], [{ status: 'ok', events: fromClient }], [], ['eric']);
+  assert.equal(inbox.items.length, 3, 'added, edited, and one folded row for the ticks and the move');
+  const day = inbox.items.find(i => i.action === 'card_day');
+  assert.deepEqual(day.count, { card_done: 2, card_reopened: 0, card_moved: 1 });
+  assert.equal(day.actor, 'Molly, Tammie');
+  assert.equal(day.url, '#/uep/plan');
+  assert.equal(day.eventIds.length, 3);
+  // Client bells never list card events.
+  const bell = await call(TAMMIE, 'c/uep/notifications');
+  if (bell.status === 200) assert.ok(!(bell.body.items || []).some(i => String(i.action).startsWith('card_')));
+  // A phone alert names the edit and leaves out ticks and moves.
+  assert.match(messageFor([{ ...fromClient[1], slug: 'uep', client: 'UEP' }]).url, /#\/uep\/plan$/);
+});

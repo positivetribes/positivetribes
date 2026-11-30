@@ -6,6 +6,7 @@
 // Subscriptions and the last event sent live in ADMIN_DB (tables created at runtime, like the rest of that database).
 import { hubBacklogs, isOwn, ownNamesOf } from './admin.js';
 import { InputError } from './triage.js';
+import { CARD_QUIET } from './boards.js';
 
 // Push services a subscription may point at. Anything else is refused, so the Worker never posts to an address a
 // browser made up. https only.
@@ -121,7 +122,7 @@ async function sendOne(env, db, sub, message, now, fetcher) {
 
 // ---- What to say ----
 
-const KIND = { question: 'question', change: 'suggested change', problem: 'test problem', request: 'support request', idea: 'hub idea', release: 'phase', document: 'document' };
+const KIND = { card: 'plan card', question: 'question', change: 'suggested change', problem: 'test problem', request: 'support request', idea: 'hub idea', release: 'phase', document: 'document' };
 const an = word => (/^[aeiou]/i.test(word) ? 'an ' : 'a ') + word;
 // No titles: a lock screen is not the place for a client's words.
 export function lineFor(e) {
@@ -133,7 +134,8 @@ export function lineFor(e) {
     answered: 'answered a question', done: `marked ${an(kind)} done`, reopened: `reopened ${an(kind)}`, signed_off: 'signed off a phase',
     edited: `edited ${an(kind)}`, tier: 'changed a priority', phase: `moved ${an(kind)}`, status: `updated ${an(kind)}`, deleted: `deleted ${an(kind)}`,
     confirmed: 'confirmed a request', declined: 'declined a request', cancelled: 'cancelled a request', care_answered: 'answered your question on a request',
-    estimate_decided: 'decided on an estimate', file_added: 'added a file'
+    estimate_decided: 'decided on an estimate', file_added: 'added a file',
+    card_added: 'added a plan card', card_edited: 'edited a plan card', card_deleted: 'deleted a plan card'
   }[e.action] || `changed ${an(kind)}`;
   return `${who} ${verb}`;
 }
@@ -146,7 +148,7 @@ export function messageFor(events) {
     title: clients.length === 1 ? clients[0] : `${events.length} new in the hub`,
     body: lines.join('\n'),
     // One change opens its card; several open the full list.
-    url: one ? (one.item_kind === 'idea' ? '#/command/ideas' : one.item_id && !['release', 'document'].includes(one.item_kind) && one.action !== 'deleted' ? `#/${one.slug}/backlog/${one.item_id}` : `#/${one.slug}/home`) : '#/command/inbox'
+    url: one ? (one.item_kind === 'idea' ? '#/command/ideas' : one.item_kind === 'card' ? `#/${one.slug}/plan` : one.item_id && !['release', 'document'].includes(one.item_kind) && one.action !== 'deleted' ? `#/${one.slug}/backlog/${one.item_id}` : `#/${one.slug}/home`) : '#/command/inbox'
   };
 }
 
@@ -160,7 +162,8 @@ async function newEvents(env, afterId) {
      ORDER BY e.id LIMIT ?`
   ).bind(afterId, MAX_EVENTS).all();
   const own = ownNamesOf(env);
-  return { events: results.filter(e => open.has(e.slug) && !isOwn(e.actor, own)), lastId: results.length ? results.at(-1).id : afterId };
+  // Plan board ticks and moves wait for the bell's daily row; they never buzz a phone.
+  return { events: results.filter(e => open.has(e.slug) && !isOwn(e.actor, own) && !(e.item_kind === 'card' && CARD_QUIET.includes(e.action))), lastId: results.length ? results.at(-1).id : afterId };
 }
 
 // The PUSH_CRON run. The first run only notes where the events log is, so turning alerts on never replays history.

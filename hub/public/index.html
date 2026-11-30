@@ -2777,6 +2777,11 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       }
     }
     const clientDetail = i => ['answered', 'idea_status', 'triaged', 'confirmed', 'shipped', 'cancelled', 'care_question', 'care_answered', 'estimate_offered', 'estimate_decided', 'donated_time'].includes(i.action) || (i.action === 'added' && i.kind === 'question') ? i.detail : '';
+    // The day's plan board ticks and moves, folded into one row: "ticked 3 plan cards and moved 1".
+    function cardDay(i) {
+      const c = i.count || {}, n = (k, one, many) => c[k] ? `${one} ${c[k]} ${c[k] === 1 ? 'plan card' : 'plan cards'}`.replace(' 1 plan card', ' a plan card') : '';
+      return [n('card_done', 'ticked'), n('card_reopened', 'unticked'), n('card_moved', 'moved')].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
+    }
     // Inbox rows, for Positive Tribes.
     function ptText(i) {
       const who = i.actor || 'Someone';
@@ -2789,9 +2794,11 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         shipped: `shipped ${q(i.title)}`, cancelled: `cancelled ${q(i.title)}`,
         care_question: `asked the client about ${q(i.title)}`, care_answered: `answered the question on ${q(i.title)}`,
         estimate_decided: `decided on the estimate for ${q(i.title)}: ${i.detail}`, estimate_offered: `was sent an estimate for ${q(i.title)}`,
+        card_added: `added a plan card ${q(i.title)}`, card_edited: `edited the plan card ${q(i.title)}`, card_deleted: `deleted the plan card ${q(i.title)}`,
+        card_day: cardDay(i),
         donated_time: `logged donated time on ${q(i.title)}: ${i.detail}`, covered: `marked ${q(i.title)}: ${i.detail}`, proposal: `${q(i.title)}: ${i.detail}`
       }[i.action] || `changed ${q(i.title)}`;
-      return `${who} ${verb}` + (i.eventIds.length > 1 ? ` (${i.eventIds.length} changes)` : '');
+      return `${who} ${verb}` + (i.eventIds.length > 1 && i.action !== 'card_day' ? ` (${i.eventIds.length} changes)` : '');
     }
     function reminderText(r) {
       if (r.type === 'questions') return `${r.count} must-answer question${r.count === 1 ? ' is' : 's are'} waiting for your team`;

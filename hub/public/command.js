@@ -426,11 +426,12 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
 
   // ---- Inbox: what clients changed in their hub workspaces ----
   const dayOf = at => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
-  const KIND = { question: 'question', change: 'suggestion', problem: 'problem', request: 'support request', release: 'phase', idea: 'hub idea' };
+  const KIND = { card: 'plan card', question: 'question', change: 'suggestion', problem: 'problem', request: 'support request', release: 'phase', idea: 'hub idea' };
   function actionName(i) {
     if (i.action === 'added') return 'New ' + (KIND[i.kind] || 'item');
     if (i.action === 'done') return i.kind === 'question' ? 'Marked answered' : i.kind === 'problem' ? 'Marked fixed' : 'Marked done';
-    return { answered: 'Answered', reopened: 'Reopened', tier: 'Priority changed', phase: 'Phase changed', edited: 'Edited', deleted: 'Deleted', signed_off: 'Signed off', file_added: 'File added' }[i.action] || i.action;
+    return { answered: 'Answered', reopened: 'Reopened', tier: 'Priority changed', phase: 'Phase changed', edited: 'Edited', deleted: 'Deleted', signed_off: 'Signed off', file_added: 'File added',
+      card_added: 'New plan card', card_edited: 'Plan card edited', card_deleted: 'Plan card deleted', card_day: 'Plan board ticks and moves' }[i.action] || i.action;
   }
   const BACKLOG_STATUS = { off: 'The hub database is not connected.', not_ready: 'No change log yet.', error: 'Could not be read just now. Reload the page.' };
 
