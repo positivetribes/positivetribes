@@ -252,6 +252,32 @@ test('Positive Tribes can withdraw, and the Today list shows what waits and what
   assert.equal((await call(PT, 'admin/estimates')).body.toHandle.length, 0);
 });
 
+test('an approved estimate is handled by itself once its item is Built, Not doing or done (migration 0049)', async () => {
+  const { sqlite, call, sent, decide, PT, row } = setup();
+  for (const id of [1, 2]) { await sent(id, 1); await decide('molly@uep.org', id, 'now'); }
+  assert.deepEqual((await call(PT, 'admin/estimates')).body.toHandle.map(r => r.item_id).sort(), [1, 2]);
+  sqlite.exec("UPDATE items SET tier = 'nice' WHERE id = 1");
+  assert.equal(row(1).handled_at, null, 'other edits leave it');
+  sqlite.exec("UPDATE items SET status = 'planned' WHERE id = 1");
+  assert.equal(row(1).handled_at, null, 'Planned is not handled yet');
+  sqlite.exec("UPDATE items SET status = 'built' WHERE id = 1");
+  assert.ok(row(1).handled_at);
+  sqlite.exec("UPDATE items SET done = 1 WHERE id = 2");
+  assert.ok(row(2).handled_at);
+  assert.equal((await call(PT, 'admin/estimates')).body.toHandle.length, 0);
+});
+
+test('a release reaching UAT handles the approved estimates it flips to Built', async () => {
+  const { sqlite, sent, decide, row } = setup();
+  await sent(1, 1); await decide('molly@uep.org', 1, 'now');
+  sqlite.exec("INSERT INTO releases (client_id, project_id, number, name, stage) VALUES (1, 1, 4, 'Phase 4', 'building')");
+  const rel = sqlite.prepare('SELECT id FROM releases ORDER BY id DESC LIMIT 1').get().id;
+  sqlite.exec(`UPDATE items SET status = 'planned', release_id = ${rel} WHERE id = 1`);
+  assert.equal(row(1).handled_at, null);
+  sqlite.exec(`UPDATE releases SET stage = 'uat' WHERE id = ${rel}`);
+  assert.ok(row(1).handled_at);
+});
+
 // ---- Salesforce ----
 
 function withSalesforce(t, handler) {
