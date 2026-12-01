@@ -686,22 +686,44 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     for (const c of children.flat()) if (c != null && c !== false) node.append(c);
     return node;
   }
-  const showError = message => { $('error').textContent = message || ''; $('error').hidden = !message; };
+  // The error box sits at the top of the page. When it is off-screen (an item far down the list), bring it into view,
+  // so a failed save or upload never looks like nothing happened (Molly, Dec 1 2026: a logo upload "just disappeared").
+  const showError = message => {
+    const box = $('error');
+    box.textContent = message || ''; box.hidden = !message;
+    if (message) { const r = box.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight) box.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  };
 
   // Positive Tribes can preview a client's workspace as one of its people. The page only changes what it shows:
   // the server still knows it is Positive Tribes, so a preview must never send changes.
   const viewer = () => state.preview || state.me.user;
   const ROLE_NAMES = { ed: 'Director', staff: 'Staff', pt: 'Positive Tribes' };
+  // Cloudflare Access answers a request from an expired sign-in (a tab left open overnight) with a redirect to its
+  // login page: fetch then fails outright, or comes back with that page as HTML. Our API always answers JSON, so
+  // either case is checked against /api/me and, if signed out, says so instead of failing quietly.
+  const SIGNED_OUT = 'Your sign-in has expired. Reload the page to sign in again, then try once more.';
+  async function signedOut() {
+    try {
+      const r = await fetch('/api/me', { headers: devHeaders(), redirect: 'manual', cache: 'no-store' });
+      return r.type === 'opaqueredirect' || r.redirected || !(r.headers.get('content-type') || '').includes('json');
+    } catch { return false; }
+  }
+  // fetch plus the JSON answer. fallback is the message for a failed request with no error of its own.
+  async function send(url, init, fallback = 'Something went wrong. Please try again.') {
+    let response;
+    try { response = await fetch(url, init); }
+    catch { throw new Error(await signedOut() ? SIGNED_OUT : 'Could not reach the server. Check your connection and try again.'); }
+    const data = await response.json().catch(() => null);
+    if (data === null) {
+      const err = new Error(response.ok || response.redirected || await signedOut() ? SIGNED_OUT : fallback);
+      err.status = response.status; err.data = {}; throw err;
+    }
+    if (!response.ok) { const err = new Error(data.error || fallback); err.status = response.status; err.data = data; throw err; }
+    return data;
+  }
   async function api(path, options = {}) {
     if (state.preview && options.method && options.method !== 'GET') throw new Error('This is a read-only preview. Exit the preview to make changes.');
-    const headers = { 'content-type': 'application/json' };
-    if (store.get('hub-dev-email')) headers['x-dev-email'] = store.get('hub-dev-email');
-    let response;
-    try { response = await fetch('/api' + path, { ...options, headers }); }
-    catch { throw new Error('Could not reach the server. Check your connection and try again.'); }
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) { const err = new Error(data.error || 'Something went wrong. Please try again.'); err.status = response.status; err.data = data; throw err; }
-    return data;
+    return send('/api' + path, { ...options, headers: devHeaders({ 'content-type': 'application/json' }) });
   }
   async function act(path, options) {
     showError('');
@@ -2158,12 +2180,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   async function uploadFile(path, file) {
     if (state.preview) throw new Error('This is a read-only preview. Exit the preview to make changes.');
     if (file.size > FILE_BYTES) throw new Error('“' + file.name + '” is larger than 25 MB. Try a smaller copy, or split it.');
-    let response;
-    try { response = await fetch(path + '?' + new URLSearchParams({ name: file.name }), { method: 'POST', headers: devHeaders({ 'content-type': 'application/octet-stream' }), body: file }); }
-    catch { throw new Error('Could not reach the server. Check your connection and try again.'); }
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error('“' + file.name + '”: ' + (data.error || 'Could not add the file. Please try again.'));
-    return data;
+    try { return await send(path + '?' + new URLSearchParams({ name: file.name }), { method: 'POST', headers: devHeaders({ 'content-type': 'application/octet-stream' }), body: file }, 'Could not add the file. Please try again.'); }
+    catch (e) { throw new Error('“' + file.name + '”: ' + e.message); }
   }
   const itemFileList = (item, remove) => item.files && item.files.length > 0 && h('ul', { class: 'files', 'aria-label': 'Files for ' + item.title }, item.files.map(f => h('li', {},
     h('button', { type: 'button', class: 'file', title: 'Download ' + f.name, onclick: () => downloadFile(itemFilePath(item, f.id), f.name) }, '📎 ', h('b', {}, f.name), h('span', {}, fileSize(f.bytes))),
@@ -2593,12 +2611,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   // path is where the screenshot goes: /api/ideas/<id>/images or /api/c/<slug>/items/<id>/images.
   async function uploadShot(path, blob) {
     if (state.preview) throw new Error('This is a read-only preview. Exit the preview to make changes.');
-    let response;
-    try { response = await fetch(path, { method: 'POST', headers: devHeaders({ 'content-type': blob.type }), body: blob }); }
-    catch { throw new Error('Could not reach the server. Check your connection and try again.'); }
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Could not add the screenshot. Please try again.');
-    return data;
+    return send(path, { method: 'POST', headers: devHeaders({ 'content-type': blob.type }), body: blob }, 'Could not add the screenshot. Please try again.');
   }
   // A file picker that also takes pasted and dropped screenshots. onFiles receives image files.
   function shotPicker(id, room, onFiles) {
