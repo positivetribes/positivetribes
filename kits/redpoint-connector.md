@@ -2,56 +2,64 @@
 
 Status: discovery as of 2026-12-02. No code, and no gym key held. First intended use is a client's session scheduler at a partner climbing gym. This doc is the start of a reusable kit for any client whose programs run at Redpoint gyms. Client-specific notes stay in that client's private project notes, not here.
 
+Direction (decided 2026-12-02): the gym's front desk stays the place where people check in, and the scheduler **reads** those check-ins. An earlier draft had the scheduler writing check-ins into Redpoint. We dropped it because gyms want everyone checked in at the desk anyway (waivers, headcount, liability).
+
 ## Why it matters
 
-Gyms that host a partner program's sessions check those climbers in twice: the program's volunteer checks them in on the scheduler, then the front desk checks them in again in the gym's own system. A gym director raised this with us on 2026-12-02.
+Gyms that host a partner program's sessions get people checked in twice: the front desk checks them in on the gym's own system, then the program's volunteer checks them in again on the scheduler. A gym director raised this with us on 2026-12-02.
 
-The connector removes the second check-in:
-- **For the gym:** desk time back at every session.
-- **For the program:** a smoother arrival for climbers.
+With the connector, everyone checks in once, at the desk:
+- **For the gym:** nothing changes, and nothing is written into its system.
+- **For the program:** volunteers stop taking attendance by hand. Climbers, volunteers and leads are all recorded, which also feeds volunteer hours.
 - **For Positive Tribes:** a product that fits every gym on Redpoint. Over 350 gyms use Redpoint, including large multi-gym chains, and it comes from the founder of Rock Gym Pro.
 
 ## What Redpoint's API offers (portal.redpointhq.com/docs/api/v1, read 2026-12-02)
 
-- **Calls:** GraphQL at `https://<org>.rphq.com/api/graphql`, with the header `Authorization: Bearer <token>`. The token comes from the gym's dashboard (Manage → Organization & Settings → API Keys). The header `X-Redpoint-Hq-Facility: <3-letter code>` is required on every mutation.
-- **Operations we need:**
-  - `createCheckIn`, which takes a customer ID or barcode, including the climber's Redpoint QR
-  - `customer` and `customerByExternalId` to look up a single customer
-  - `gates` and `facilities` for setup.
-- **Not available:** bookings, waivers and webhooks.
+- **Calls:** GraphQL at `https://<org>.rphq.com/api/graphql`, with the header `Authorization: Bearer <token>`. The token comes from the gym's dashboard (Manage → Organization & Settings → API Keys). The header `X-Redpoint-Hq-Facility: <3-letter code>` selects the facility.
+- **Reads we need:**
+  - `customer(id)` and its `checkIns`, or `checkIns` filtered to one customer and a time window
+  - `customerByExternalId` and a narrow `customers` match, for linking only
+  - `facilities` for setup.
+- **No mutations are used.**
+- **Not available:** webhooks, so new check-ins have to be found by polling.
 - **Unknown, asked of Redpoint 2026-12-02:**
-  - whether keys can be scoped (they look org-wide)
-  - whether there is a partner program, terms, a sandbox, or rate limits
-  - whether `createCheckIn` applies check-in rules and needs a gate
-  - how to set an external ID.
+  - whether a key can be read-only and limited to one facility (keys look org-wide)
+  - the `CheckInFilter` fields, and whether webhooks are planned
+  - rate limits, partner terms, a sandbox, and external IDs.
 
 ## Design
 
-1. **One way only.** Data goes from the scheduler to Redpoint. The connector never imports Redpoint's customer list.
-2. **Link each climber once, per gym.**
-   - On the first visit, a lead or the desk scans the climber's Redpoint QR, or picks from a narrow name-plus-email match.
+1. **Read-only, one way.** Data goes from Redpoint to the scheduler. The scheduler never writes to Redpoint and never imports the customer list.
+2. **Link each person once, per gym.**
+   - Match a scheduler person to their Redpoint customer by reference, then by email.
+   - Unsure matches go to a review list for the program's staff. This is the same pattern as the scheduler's CRM contact sync.
    - Store only `(person_id, location_id, redpoint_customer_id)`.
-3. **Push on check-in.** When the scheduler checks a linked climber in, call `createCheckIn` with that gym's facility code (and gate, if Redpoint needs one). Undoing a check-in stays at the desk.
-4. **Report failures.**
-   - Show "Not sent to Redpoint" by the name.
-   - Queue the push and retry it from the hourly cron.
-   - Write every push and failure to the audit log.
-5. **Keep it reusable.**
+3. **Poll narrowly.**
+   - From about 30 minutes before a session to its end, every few minutes, read check-ins only for that session's booked, linked people at that facility.
+   - A check-in inside the window marks them present, with the source recorded as the gym desk.
+   - Never read the whole facility's check-ins.
+4. **Keep a fallback.** The volunteer's own Check in button stays, for gyms without the connector, a desk outage, or an unlinked person. A desk check-in never overrides a manual undo.
+5. **Report failures.**
+   - Show "Gym sync paused" on the roster when Redpoint can't be reached, and stop marking people for that session.
+   - Alert Positive Tribes after repeated failures.
+   - Write every sync run to the audit log (counts only, no names).
+6. **Keep it reusable.**
    - Put the connector in its own module (`src/connectors/redpoint.js`).
-   - Keep per-gym settings as data: enabled, org subdomain, facility code, gate.
+   - Keep per-gym settings as data: enabled, org subdomain, facility code, poll window.
    - The same interface can later back Gymdesk or Rock Gym Pro connectors.
 
 ## Security model (must hold before any key is accepted)
 
 - **Least privilege:**
-  - Prefer a key scoped to one facility or to check-ins only, or a partner key.
-  - With an org-wide key, call only `createCheckIn` and single-customer lookups, never list queries, `customReport` or invoices, and put that in writing to the gym's owner.
+  - Prefer a read-only key limited to one facility, or a partner key.
+  - With a broader key, call only single-customer reads for linked people, never list queries, `customReport`, invoices or any mutation, and put that in writing to the gym's owner.
 - **Secrets:**
   - Keys are encrypted at rest (a Worker secret, or D1 encrypted with a key held in a Worker secret). They never go in git, logs or prompts.
   - Keys are entered once through an admin screen and never shown again. Rotating or revoking one is a single step.
-- **Health and personal data:**
-  - Membership in some programs implies a health condition.
-  - Never write a program tag, segment, note or custom attribute into the gym's system. The gym learns only that its own customer checked in.
+- **Data minimization:**
+  - Keep only "checked in at <time>" per booked person. Discard other customer fields as soon as they're read.
+  - Nothing about the program, its members or their health ever goes to the gym.
+  - The gym's owner agrees in writing to the check-in data the program receives.
   - The program's owner approves the connector, with their counsel checking the privacy notice.
 - **Isolation:** settings, links and keys are scoped per gym (`location_id`). One gym's key is never used for another gym.
 
@@ -62,6 +70,10 @@ The connector removes the second check-in:
 
 ## Open questions
 
-- **For Redpoint (asked 2026-12-02):** key scoping, partner terms, sandbox, rate limits, check-in rules, external ID.
-- **For each gym:** how the desk checks program climbers in today, whether climbers have Redpoint profiles and waivers, and who approves API keys.
-- **For each program owner:** is it OK to tell a gym's system that a linked climber checked in, with nothing else shared?
+- **For Redpoint (asked 2026-12-02):** read-only and facility-limited keys, check-in filters, webhooks, rate limits, partner terms, sandbox, external IDs.
+- **For each gym:**
+  - how the desk checks program people in today
+  - whether volunteers and leads check in at the desk too
+  - whether people have Redpoint profiles and waivers
+  - who approves API access.
+- **For each program owner:** is it OK for the scheduler to read gym check-ins for its booked people? Nothing is shared from the program.
