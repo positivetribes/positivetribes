@@ -1,9 +1,12 @@
-// When a phase is accepted, Positive Tribes needs to send its acceptance invoice. The hub makes one Salesforce Task on
+// When a phase is accepted, Positive Tribes may need to send its acceptance invoice. The hub makes one Salesforce Task on
 // the project's Opportunity (the client's Account if none) for it, listing the approved changes that ship in that phase
 // (billing rule, 2026-11-15: a change is invoiced with the phase it ships in). Two ways a phase is accepted:
 //   - the client's director signs it off in the hub (reason 'signed_off');
 //   - an auto-accept testing window ends with no open problems (reason 'window_ended'). The hub does not sign the
 //     phase off by itself: the Task asks Positive Tribes to confirm, sign it off on the client's behalf, and invoice.
+// releases.invoice_cents (migration 0050) says what is due on acceptance: NULL = not entered ("per the signed
+// agreement"), an amount = that amount, 0 = nothing due (a build paid in halves): a sign-off with no billable changes
+// is then written already Completed, as the dated record of the acceptance, with nothing to close by hand.
 // Reusable: nothing here knows about any one client. Salesforce access stays Task writes only; only the configured
 // host writes, so pull request previews never do. No emails or personal details go in the Task, only titles and prices.
 import { clip } from './triage.js';
@@ -32,20 +35,29 @@ export function taskFor(release, reason, changes, today) {
   const label = release.name || 'Phase ' + release.number;
   const project = release.project_name ? release.project_name + ' ' : '';
   const line = r => `- #${r.id} ${r.title} (${hoursLabel(r.minutes)}, ${moneyLabel(r.price_cents)}${r.donated ? ' value, donated' : ''})`;
-  const how = reason === 'signed_off'
+  const signed = reason === 'signed_off';
+  const amount = Number.isInteger(release.invoice_cents) ? release.invoice_cents : null;
+  const nothingDue = amount === 0 && !changes.billable.length;
+  const how = signed
     ? `${release.signed_off_by || 'The client'} signed off ${project}${label} in the Tribe Hub.`
     : `The testing window for ${project}${label} ended on ${release.uat_due} with no problems listed, so under the agreement it is accepted. Confirm with the client and sign it off in the hub on their behalf.`;
-  const parts = [how, '', 'Send the acceptance invoice for this phase (amount per the signed agreement).'];
+  const ask = amount === null ? 'Send the acceptance invoice for this phase (amount per the signed agreement).'
+    : amount === 0 ? 'No payment is due on this phase under the signed agreement.'
+    : `Send the acceptance invoice for this phase: ${moneyLabel(amount)} per the signed agreement.`;
+  const parts = [how, '', ask];
   if (changes.billable.length) {
     parts.push('', `Add the approved changes that shipped in it (${moneyLabel(changes.totalCents)}):`, ...changes.billable.map(line));
   } else parts.push('No approved changes to add.');
-  if (changes.donated.length) parts.push('', 'Donated, no charge (list them on the invoice at $0):', ...changes.donated.map(line));
+  if (changes.donated.length) parts.push('', `Donated, no charge (list them on ${nothingDue ? 'the next' : 'the'} invoice at $0):`, ...changes.donated.map(line));
   const extra = changes.billable.length ? ` + ${moneyLabel(changes.totalCents)} in changes` : '';
+  const what = nothingDue ? (signed ? 'no invoice due' : 'confirm and sign off (no invoice due)')
+    : amount > 0 ? `send the invoice: ${moneyLabel(amount)}${extra}` : `send the invoice${extra}`;
+  const done = nothingDue && signed;
   return {
-    Subject: clip(`${project}${label} accepted (${reason === 'signed_off' ? 'signed off' : 'testing window ended'}): send the invoice${extra}`, 250),
-    ActivityDate: addDaysIso(1, Date.parse(today + 'T12:00:00Z')),
-    Status: 'Not Started',
-    Priority: 'High',
+    Subject: clip(`${project}${label} accepted (${signed ? 'signed off' : 'testing window ended'}): ${what}`, 250),
+    ActivityDate: done ? today : addDaysIso(1, Date.parse(today + 'T12:00:00Z')),
+    Status: done ? 'Completed' : 'Not Started',
+    Priority: done ? 'Normal' : 'High',
     Description: clip(parts.join('\n'), 32000)
   };
 }

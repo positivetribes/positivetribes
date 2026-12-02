@@ -128,3 +128,57 @@ test('a preview host never writes the Task', async t => {
   assert.equal((await call('molly@uep.org', 'c/uep/releases/1/signoff', 'POST', {})).status, 200);
   assert.equal(calls.length, 0);
 });
+
+test('a phase with an amount due names it in the invoice Task', async t => {
+  const { sqlite, call } = setup();
+  sqlite.exec('UPDATE releases SET invoice_cents = 250000 WHERE id = 1');
+  const calls = withSalesforce(t, salesforce);
+  await call('molly@uep.org', 'c/uep/releases/1/signoff', 'POST', {});
+  const [task] = tasks(calls);
+  assert.equal(task.Subject, 'Scheduler Phase 2 accepted (signed off): send the invoice: $2,500 + $400 in changes');
+  assert.match(task.Description, /Send the acceptance invoice for this phase: \$2,500 per the signed agreement\./);
+  assert.equal(task.Status, 'Not Started');
+  assert.equal(task.Priority, 'High');
+});
+
+test('a phase with nothing due and no billable changes is recorded as a completed Task', async t => {
+  const { sqlite, db, env } = setup();
+  sqlite.exec("UPDATE releases SET invoice_cents = 0 WHERE id = 1; DELETE FROM change_estimates WHERE item_id = 1");
+  const calls = withSalesforce(t, salesforce);
+  assert.equal(await pushPhaseTask(env, db, 'localhost', 1, 'signed_off', '2026-11-15'), 'created');
+  const [task] = tasks(calls);
+  assert.equal(task.Subject, 'Scheduler Phase 2 accepted (signed off): no invoice due');
+  assert.equal(task.Status, 'Completed');
+  assert.equal(task.Priority, 'Normal');
+  assert.equal(task.ActivityDate, '2026-11-15');
+  assert.match(task.Description, /No payment is due on this phase under the signed agreement\./);
+  assert.match(task.Description, /list them on the next invoice at \$0[\s\S]*#2 Move up button/);
+});
+
+test('a phase with nothing due still asks for an invoice when billable changes ship in it', async t => {
+  const { sqlite, db, env } = setup();
+  sqlite.exec('UPDATE releases SET invoice_cents = 0 WHERE id = 1');
+  const calls = withSalesforce(t, salesforce);
+  await pushPhaseTask(env, db, 'localhost', 1, 'signed_off', '2026-11-15');
+  const [task] = tasks(calls);
+  assert.equal(task.Subject, 'Scheduler Phase 2 accepted (signed off): send the invoice + $400 in changes');
+  assert.equal(task.Status, 'Not Started');
+  assert.match(task.Description, /#1 Calendar view \(8 hours, \$400\)/);
+});
+
+test('a window that ends on a phase with nothing due still asks a person to confirm and sign off', async t => {
+  const { sqlite, db, env, release } = setup();
+  sqlite.exec("UPDATE releases SET invoice_cents = 0 WHERE id = 1; DELETE FROM change_estimates WHERE item_id = 1");
+  const calls = withSalesforce(t, salesforce);
+  await checkTestingWindows(env, db, '2026-11-19');
+  const [task] = tasks(calls);
+  assert.equal(task.Subject, 'Scheduler Phase 2 accepted (testing window ended): confirm and sign off (no invoice due)');
+  assert.equal(task.Status, 'Not Started');
+  assert.equal(release(1).stage, 'uat');
+});
+
+test('the amount must be a sensible number of cents', () => {
+  const { sqlite } = setup();
+  assert.throws(() => sqlite.exec('UPDATE releases SET invoice_cents = -1 WHERE id = 1'), /CHECK/);
+  sqlite.exec('UPDATE releases SET invoice_cents = NULL WHERE id = 1');
+});
