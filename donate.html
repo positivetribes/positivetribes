@@ -30,6 +30,9 @@ form.querySelectorAll('input[name="frequency"]').forEach(r=>r.addEventListener('
 amount.addEventListener('input',()=>{const n=dollars();form.querySelectorAll('input[name="tier"]').forEach(r=>{r.checked=r.value==='Champion'?n>=1000:Number(r.dataset.amount)===n});label()});
 document.querySelector('#monthly-link').addEventListener('click',()=>{form.querySelector('input[value="monthly"]').checked=true;label()});
 const q=new URLSearchParams(location.search);
+// Links from other pages (the 2026 review) can preselect a gift: ?amount=100&frequency=monthly.
+if(!q.has('thanks')){const f=q.get('frequency');if(f==='monthly'||f==='once')form.querySelector('input[name="frequency"][value="'+f+'"]').checked=true;
+const a=q.get('amount');if(a&&/^\d{1,5}$/.test(a)&&Number(a)>=5&&Number(a)<=25000){amount.value=a;amount.dispatchEvent(new Event('input'))}label()}
 if(q.has('thanks')){const t=document.querySelector('#thanks');t.classList.add('show');t.focus();const v=Number(q.get('amount'));const g=q.get('gift')||'';
 if(Number.isInteger(v)&&v>0&&v<=25000)window.gtag?.('event','donation_complete',{value:v,currency:'USD',frequency:q.get('frequency')==='monthly'?'monthly':'once',transaction_id:/^cs_[A-Za-z0-9_]+$/.test(g)?g:undefined});
 // Drop the gift details so a reload shows the thank-you note without counting the gift again.
@@ -40,4 +43,4 @@ const tier=form.querySelector('input[name="tier"]:checked');status.textContent='
 try{const r=await fetch('/api/donate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:n,frequency:freq(),tier:tier?tier.value:'Custom',website:form.website.value})});const j=await r.json();if(!r.ok||!j.url)throw new Error(j.error||'Checkout could not be opened. Please try again.');window.gtag?.('event','begin_checkout',{value:n,currency:'USD'});location.href=j.url}
 catch(err){status.textContent=err.message==='Failed to fetch'?'Checkout could not be opened. Please check your connection and try again.':err.message;give.disabled=false;label()}});
 label();
-</script></main><footer>© 2026 Positive Tribes · 501(c)(3) nonprofit · EIN 99-2221407 · Golden, Colorado · <a href="mailto:hello@positivetribes.org">hello@positivetribes.org</a> · <a href="/privacy.html">Privacy</a> · <a href="https://hub.positivetribes.org/">Client hub</a></footer></div></body></html>
+</script></main><footer>© 2026 Positive Tribes · 501(c)(3) nonprofit · EIN 99-2221407 · Golden, Colorado · <a href="mailto:hello@positivetribes.org">hello@positivetribes.org</a> · <a href="/privacy.html">Privacy</a> · <a href="https://hub.positivetribes.org/">Client hub</a> · <a href="/2026/">2026 in review</a></footer></div></body></html>

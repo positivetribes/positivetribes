@@ -28,12 +28,16 @@ if (!['off', 'preview', 'on'].includes(donations)) throw new Error('DONATIONS mu
 
 
 await mkdir('public', { recursive: true });
-const pages = ['index.html', 'about.html', 'projects.html', 'contact.html', 'volunteer.html', 'privacy.html', 'support.html', 'care.html'];
+await mkdir('public/2026', { recursive: true });
+// 2026/index.html is the year in review at /2026/.
+const pages = ['index.html', 'about.html', 'projects.html', 'contact.html', 'volunteer.html', 'privacy.html', 'support.html', 'care.html', '2026/index.html'];
 if (donations !== 'off') pages.push('donate.html');
 for (const page of pages) {
   let html = await readFile(page, 'utf8');
   if (!html.includes('</head>')) throw new Error(`${page} is missing </head>.`);
   html = donations === 'on' ? html.replace(/<!--donations-->|<!--\/donations-->/g, '') : html.replace(/<!--donations-->[\s\S]*?<!--\/donations-->/g, '');
+  // The reverse: <!--nodonations--> blocks show only while donations are not on.
+  html = donations === 'on' ? html.replace(/<!--nodonations-->[\s\S]*?<!--\/nodonations-->/g, '') : html.replace(/<!--nodonations-->|<!--\/nodonations-->/g, '');
   if (donations === 'on' && page !== 'donate.html') html = html.replace(/(<a href="\/volunteer\.html"[^>]*>Volunteer<\/a>)/, '$1<a href="/donate.html">Donate</a>');
   if (donations === 'preview' && page === 'donate.html') html = html.replace('</head>', '<meta name="robots" content="noindex"></head>');
   await writeFile(`public/${page}`, html.replace('</head>', analytics + beacon + '</head>'));

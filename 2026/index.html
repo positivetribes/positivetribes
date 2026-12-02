@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2026 in review | Positive Tribes</title>
+<meta name="description" content="What Positive Tribes built in 2026: tools for nonprofits across the country, a client hub for every partner, free apps, and donated build work.">
+<link rel="canonical" href="https://positivetribes.org/2026/">
+<meta property="og:title" content="2026 in review | Positive Tribes">
+<meta property="og:description" content="What a small nonprofit in Golden, Colorado built in 2026.">
+<meta property="og:url" content="https://positivetribes.org/2026/">
+<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/dm-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/fraunces-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+/* 2026 in review: the year-end letter a small community group mails in December, on the web.
+   Picture: rings spreading out from Golden (Colorado, across the US, worldwide), each with the work that reached it.
+   Colour and type: the site's own paper, ink, terracotta and sage; Fraunces titles, DM Sans text. */
+:root{--bg:#f5f3eb;--ink:#273e35;--muted:#59665e;--line:#d8dcd0;--rust:#a8492c;--sage:#a7b79a;--pale:#e9ecdf;--card:#fffdf8;--band:#273e35}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 'DM Sans',Arial,Helvetica,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-underline-offset:4px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--rust);outline-offset:4px}
+h1,h2,h3{font-family:'Fraunces',Georgia,'Times New Roman',serif;font-weight:400;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0}
+.wrap{width:min(1180px,calc(100% - 40px));margin:auto}
+.skip{position:absolute;left:20px;top:-80px;padding:12px;background:var(--ink);color:#fff;z-index:10}
+.skip:focus{top:16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:25px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;font-family:'Fraunces',Georgia,serif;font-size:23px;font-weight:500;letter-spacing:-.2px;text-decoration:none}
+.brand-mark{width:40px;height:40px;flex:none}
+.brand-mark circle{fill:currentColor}
+.brand-mark .core{fill:var(--rust)}
+.nav{display:flex;gap:22px;flex-wrap:wrap}
+.nav a{text-decoration:none;font-size:14px}
+.sec{padding:clamp(40px,5vw,72px) 0}
+.line{border-top:1px solid var(--line)}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:clamp(24px,4vw,64px);align-items:center}
+h1{font-size:clamp(44px,6vw,76px)}
+.lede{font-size:18px;color:var(--muted);max-width:34em;margin:22px 0 28px}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 22px;border-top:1px solid var(--line);padding-top:22px}
+.fg b{display:block;font:400 clamp(34px,4vw,46px)/1 'Fraunces',Georgia,serif;color:var(--rust);white-space:nowrap}
+.fg span{font-size:14px;color:var(--muted);display:block;margin-top:6px;line-height:1.4}
+.asof{font-size:13px;color:var(--muted);margin-top:16px}
+.fig{position:relative;min-height:400px}
+.reach{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0 0;padding:0;list-style:none;font-size:14px;color:var(--muted)}
+.reach b{display:block;color:var(--ink);font-size:14px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig svg text{font-family:'DM Sans',Arial,sans-serif;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.sec-h{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.6fr);gap:clamp(20px,4vw,56px);margin-bottom:36px}
+.sec-h h2{font-size:clamp(32px,4vw,48px)}
+.sec-h p{color:var(--muted);font-size:17px;margin:4px 0 0;max-width:40em}
+.tl{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr))}
+.tl li{position:relative;padding:22px 22px 26px 0;border-top:3px solid var(--sage)}
+.tl li.big{border-top-color:var(--rust)}
+.tl li::before{content:"";position:absolute;top:-8px;left:0;width:13px;height:13px;border-radius:50%;background:var(--bg);border:3px solid var(--sage)}
+.tl li.big::before{border-color:var(--rust)}
+.tl time{font-weight:500;font-size:15px;color:var(--rust);white-space:nowrap}
+.tl h3{font-size:23px;margin:6px 0 8px}
+.tl p{margin:0;color:var(--muted);font-size:15px}
+.dark{background:var(--band);color:#eef1e8;box-shadow:0 0 0 100vmax var(--band);clip-path:inset(0 -100vmax)}
+.dark .sec-h h2{color:#fff}
+.dark .sec-h p,.loopnote{color:#c9d3c6}
+.loop{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.st{position:relative;border:1px solid #ffffff2e;border-radius:8px;padding:24px 22px;background:#ffffff0d}
+.st h3{font-size:28px;margin:10px 0 8px;color:#fff}
+.st p{margin:0;color:#c9d3c6;font-size:15px}
+.st svg{width:40px;height:40px}
+.st:not(:last-child)::after{content:"→";position:absolute;right:-13px;top:28px;font-size:20px;color:#e07a58;background:var(--band);line-height:1;padding:2px 0}
+.loopnote{margin-top:22px;font-size:15px;max-width:48em}
+.next{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.nx{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:26px}
+.nx h3{font-size:26px;margin:0 0 10px}
+.nx p{margin:0;color:var(--muted);font-size:15px}
+.nx .tag{display:inline-block;font-size:13px;color:var(--rust);font-weight:700;margin-bottom:10px}
+.give{background:var(--pale);box-shadow:0 0 0 100vmax var(--pale);clip-path:inset(0 -100vmax)}
+.gwrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,64px);align-items:start}
+.gwrap h2{font-size:clamp(34px,4.4vw,52px)}
+.gwrap>div>p{font-size:17px;color:var(--muted);max-width:32em}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:clamp(20px,3vw,32px)}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--ink);border-radius:6px;overflow:hidden;margin-bottom:18px}
+.seg button,.amts button{font:inherit;font-size:16px;min-height:46px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.amts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.amts button{border:1px solid var(--line);border-radius:6px;font-weight:700;background:var(--bg)}
+.amts button[aria-pressed=true]{border:2px solid var(--rust);color:var(--rust)}
+.what{min-height:84px;margin:18px 0;padding:16px 18px;border-left:3px solid var(--rust);background:var(--bg);font-size:15px}
+.what b{display:block;font:400 24px/1.2 'Fraunces',Georgia,serif;margin-bottom:4px}
+.cta{display:flex;justify-content:center;align-items:center;min-height:52px;width:100%;background:var(--rust);color:#fff;font-weight:700;text-decoration:none;border-radius:6px}
+.fine{font-size:13px;color:var(--muted);margin:12px 0 0}
+.other{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid var(--ink);border-radius:4px;text-decoration:none;font-size:15px;font-weight:500}
+.btn-primary{background:var(--ink);color:var(--bg)}
+footer{border-top:1px solid var(--line);padding:25px 0;font-size:13px;color:var(--muted)}
+@media(max-width:900px){.loop{grid-template-columns:repeat(2,minmax(0,1fr))}.st:nth-child(2)::after{display:none}.next{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.hero,.gwrap,.sec-h{grid-template-columns:minmax(0,1fr)}.hero>div:first-child{display:contents}.hero h1{order:-2}.hero>div:last-child{order:-1}.hero .fig{min-height:340px}.nav{gap:13px}}
+@media(max-width:520px){.loop{grid-template-columns:minmax(0,1fr)}.st::after{display:none}.amts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@keyframes ping{0%{r:6;opacity:.9}100%{r:26;opacity:0}}
+.ping{animation:ping 2.4s ease-out infinite}
+@media(prefers-reduced-motion:reduce){.ping{animation:none}html{scroll-behavior:auto}}
+</style>
+</head>
+<body><a class="skip" href="#main">Skip to content</a><div class="wrap"><header><a class="brand" href="/"><svg class="brand-mark" viewBox="0 0 152 152" aria-hidden="true" focusable="false"><circle cx="76" cy="22" r="22"/><circle cx="130" cy="76" r="22"/><circle cx="76" cy="130" r="22"/><circle cx="22" cy="76" r="22"/><circle class="core" cx="76" cy="76" r="22"/></svg><span>Positive Tribes</span></a><nav class="nav" aria-label="Main navigation"><a href="/">Home</a><a href="/about.html">About us</a><a href="/projects.html">Our projects</a><a href="/volunteer.html">Volunteer</a><a href="/care.html">Care plans</a><a href="/support.html">Get help</a><a class="nav-contact" href="/contact.html">Contact <span aria-hidden="true">↗</span></a></nav></header>
+<main id="main">
+
+<section class="sec"><div class="hero">
+  <div>
+    <h1>2026: what a small nonprofit built in Golden.</h1>
+    <p class="lede">This year we went from a homepage to real tools in the hands of nonprofits across the country, a client hub of our own, and free apps used around the world. Here’s what that looks like, and where we’re going next.</p>
+    <div class="figs">
+      <div class="fg"><b>7</b><span>nonprofits with their own client hub</span></div>
+      <div class="fg"><b>$8,000</b><span>of build work donated to nonprofit partners</span></div>
+      <div class="fg"><b>185</b><span>questions and changes closed with partners</span></div>
+      <div class="fg"><b>500+</b><span>updates shipped since September</span></div>
+    </div>
+    <p class="asof">Counted from our client hub, signed agreements and this site’s history on December 2, 2026. Donated work is valued at the rate in each partner’s agreement.</p>
+  </div>
+  <div><div class="fig" role="img" aria-label="Rings spreading out from Golden, Colorado: partners in Colorado, nonprofits across the US, and a free app used worldwide"><svg id="rings"></svg></div>
+    <ul class="reach"><li><b>Colorado</b>Workforce and college partners</li><li><b>Across the US</b>84 climbing gyms, coyote sightings, sober event chapters</li><li><b>Worldwide</b>Climb Partners, a free app</li></ul></div>
+</div></section>
+
+<section class="sec line" id="timeline"><div class="sec-h"><h2>The year, step by step</h2><p>Every partner started the same way: a conversation, then a clickable mock-up within days. Most of this was built in the last three months.</p></div>
+<ol class="tl">
+  <li><time datetime="2026-09-13">Sep 13</time><h3>Our new home online</h3><p>positivetribes.org launches: a conversation, a mock-up in days, then a phased build.</p></li>
+  <li><time datetime="2026-09-18">Sep 18</time><h3>PulseLift opens to the public</h3><p>Workouts, training plans, blood-pressure logs and medicine tracking in one free app.</p></li>
+  <li class="big"><time datetime="2026-09-30">Sep 30</time><h3>Project Coyote mock-up</h3><p>Sighting reports for coyotes with mange, reviewed by the team, with alerts so help can reach them.</p></li>
+  <li><time datetime="2026-10-01">Oct 1</time><h3>Sober AF Entertainment</h3><p>A homepage concept, then chapter and host training tools for sober social events.</p></li>
+  <li class="big"><time datetime="2026-10-30">Oct 30</time><h3>First phase goes to testing</h3><p>Scheduling for a national Parkinson’s climbing nonprofit reaches its partner’s hands.</p></li>
+  <li class="big"><time datetime="2026-11-01">Nov 1</time><h3>Our client hub opens</h3><p>Every partner gets a private hub to follow the build, test each phase and sign it off.</p></li>
+  <li><time datetime="2026-11-16">Nov 16</time><h3>Partners rate every phase</h3><p>Feedback is built into the hub, so we hear what is working while it still matters.</p></li>
+  <li class="big"><time datetime="2026-12-01">Dec 1</time><h3>A new lane: work and learning</h3><p>Helping people learn with AI as work changes, alongside Colorado workforce and education partners.</p></li>
+</ol></section>
+
+<section class="sec dark"><div class="sec-h"><h2>All in on AI. All in on people.</h2><p>We build with AI so we can move as fast as the newest AI-first companies. The time that saves goes back to people: the nonprofits we serve, and neighbors finding their next job as work changes.</p></div>
+<div class="loop">
+  <div class="st"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M8 30h24M12 30V16l8-6 8 6v14" fill="none" stroke="#e07a58" stroke-width="2.5" stroke-linejoin="round"/><rect x="17" y="21" width="6" height="9" fill="#e07a58"/></svg><h3>Build</h3><p>AI-native tools for nonprofits, shown working in days.</p></div>
+  <div class="st"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="12" fill="none" stroke="#e07a58" stroke-width="2.5"/><path d="M20 13v8l5 3" fill="none" stroke="#e07a58" stroke-width="2.5" stroke-linecap="round"/></svg><h3>Free up time</h3><p>Less copying, chasing and re-entering. More time for the mission.</p></div>
+  <div class="st"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 16l14-7 14 7-14 7z" fill="#e07a58"/><path d="M12 19v7c4 3 12 3 16 0v-7" fill="none" stroke="#e07a58" stroke-width="2.5"/></svg><h3>Teach</h3><p>We share how we work with AI, in small hands-on circles.</p></div>
+  <div class="st"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="13" cy="14" r="4" fill="#e07a58"/><circle cx="27" cy="14" r="4" fill="#e07a58"/><circle cx="20" cy="22" r="4" fill="#e07a58"/><path d="M8 32c1-5 4-7 7-7M32 32c-1-5-4-7-7-7M14 34c1-4 3-6 6-6s5 2 6 6" fill="none" stroke="#e07a58" stroke-width="2.5" stroke-linecap="round"/></svg><h3>Belong</h3><p>People between jobs build with us, and the loop starts again.</p></div>
+</div>
+<p class="loopnote">App builds like the scheduling tool for 84 climbing gyms are the engine. They fund the rest and teach us what to share.</p></section>
+
+<section class="sec"><div class="sec-h"><h2>Coming in 2027</h2><p>More partners, and more of what we build given away so the next nonprofit starts further ahead.</p></div>
+<div class="next">
+  <div class="nx"><span class="tag">Partners</span><h3>Every phase, live</h3><p>The climbing scheduler, coyote reports and chapter tools move from testing to everyday use, each on a care plan that keeps improving them.</p></div>
+  <div class="nx"><span class="tag">Learning</span><h3>Learning with AI</h3><p>Hands-on ways for people to use AI to learn new skills, not to cut corners, built with education partners and shared freely.</p></div>
+  <div class="nx"><span class="tag">Open source</span><h3>Kits anyone can use</h3><p>The pieces we build again and again become free kits, so the next nonprofit gets its tool faster and for less.</p></div>
+</div></section>
+
+<section class="sec give" id="give"><div class="gwrap">
+  <div>
+    <h2>Help us build more for the people doing the most good.</h2>
+    <p>Nonprofits pay for what we build, but not for everything. This year we donated <b style="color:var(--ink)">$8,000</b> of build work to partners on top of what they paid for. Gifts make that possible, along with our free apps and learning programs for people between jobs.</p>
+    <div class="other">
+      <a class="btn" href="/volunteer.html">Volunteer your skills</a>
+      <a class="btn" href="/?reason=project">Start a project with us</a>
+    </div>
+  </div>
+<!--donations-->
+  <div class="panel" id="give-panel">
+    <div class="seg" role="group" aria-label="How often"><button type="button" id="f-once" aria-pressed="true">One time</button><button type="button" id="f-month" aria-pressed="false">Monthly</button></div>
+    <div class="amts" role="group" aria-label="Amount" id="amts">
+      <button type="button" aria-pressed="false" data-amount="25" data-name="Supporter" data-what="Helps keep a small nonprofit’s tool running for a month">$25</button>
+      <button type="button" aria-pressed="true" data-amount="100" data-name="Builder" data-what="Funds a feature that helps a grassroots group serve more people">$100</button>
+      <button type="button" aria-pressed="false" data-amount="500" data-name="Partner" data-what="Powers a full project for an organization that couldn’t hire a developer">$500</button>
+      <button type="button" aria-pressed="false" data-amount="1000" data-name="Champion" data-what="Sponsors a small nonprofit’s entire digital transformation">$1,000</button>
+    </div>
+    <div class="what" id="what" aria-live="polite"><b>Builder</b>Funds a feature that helps a grassroots group serve more people</div>
+    <a class="cta" id="go" href="/donate.html?amount=100&amp;frequency=once">Give $100</a>
+    <p class="fine">You’ll finish on our donation page and Stripe’s secure checkout. Positive Tribes is a 501(c)(3) nonprofit (EIN 99-2221407); gifts are tax-deductible to the extent allowed by law.</p>
+  </div>
+<!--/donations-->
+<!--nodonations-->
+  <div class="panel">
+    <h3 style="font-size:28px;margin-bottom:10px">Want to support the work?</h3>
+    <p style="margin:0 0 18px;color:var(--muted)">Online giving opens soon. Until then, tell us how you’d like to help and we’ll write back personally.</p>
+    <a class="btn btn-primary" href="/?reason=general">Get in touch</a>
+  </div>
+<!--/nodonations-->
+</div></section>
+
+</main><footer>© 2026 Positive Tribes · 501(c)(3) nonprofit · EIN 99-2221407 · Golden, Colorado · <a href="mailto:hello@positivetribes.org">hello@positivetribes.org</a> · <a href="/privacy.html">Privacy</a> · <a href="https://hub.positivetribes.org/">Client hub</a> · <a href="/2026/" aria-current="page">2026 in review</a></footer></div>
+<script>
+{
+const s=document.getElementById('rings');
+const rings=[
+  {r:.18,label:'Golden, CO'},
+  {r:.44,label:'Colorado'},
+  {r:.70,label:'Across the US'},
+  {r:.96,label:'Worldwide'}
+];
+const draw=()=>{
+  const W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
+  const cx=W/2,cy=H/2,R=Math.min(W,H)/2-4,fs=W<520?13:15;
+  let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  let o='';
+  [...rings].reverse().forEach((g,i)=>{o+=`<circle cx="${cx}" cy="${cy}" r="${g.r*R}" fill="${i%2?'var(--pale)':'var(--bg)'}" stroke="var(--line)"/>`;});
+  // Dots for the people and places each ring reaches, kept out of the label wedge at the top.
+  rings.slice(1).forEach((g,gi)=>{
+    const inner=rings[gi].r*R,outer=g.r*R,n=[8,30,44][gi];
+    for(let k=0;k<n;k++){let a=rnd()*Math.PI*2;if(Math.abs(Math.sin(a)+1)<.35)a+=Math.PI;const d=inner+(outer-inner)*(.2+rnd()*.6);
+      o+=`<circle cx="${(cx+Math.cos(a)*d).toFixed(1)}" cy="${(cy+Math.sin(a)*d).toFixed(1)}" r="${gi===2?2.4:3.2}" fill="var(--sage)"/>`;}
+  });
+  o+=`<circle class="ping" cx="${cx}" cy="${cy}" r="6" fill="none" stroke="var(--rust)" stroke-width="2"/><circle cx="${cx}" cy="${cy}" r="7" fill="var(--rust)"/>`;
+  rings.forEach((g,gi)=>{
+    const y=gi===0?cy+g.r*R*.62:cy-(g.r+rings[gi-1].r)/2*R+fs/3;
+    o+=`<text x="${cx}" y="${y.toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="var(--ink)">${g.label}</text>`;
+  });
+  s.innerHTML=o;
+};
+const ringsObserver=new ResizeObserver(draw);ringsObserver.observe(s);
+
+const panel=document.getElementById('give-panel');
+if(panel){
+  const amts=document.getElementById('amts'),what=document.getElementById('what'),go=document.getElementById('go');
+  const fOnce=document.getElementById('f-once'),fMonth=document.getElementById('f-month');
+  let freq='once',pick=amts.querySelector('[aria-pressed=true]');
+  const render=()=>{
+    amts.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===pick));
+    fOnce.setAttribute('aria-pressed',freq==='once');fMonth.setAttribute('aria-pressed',freq==='monthly');
+    const b=document.createElement('b');b.textContent=pick.dataset.name;what.replaceChildren(b,document.createTextNode(pick.dataset.what));
+    const n=Number(pick.dataset.amount);
+    go.textContent='Give $'+n.toLocaleString('en-US')+(freq==='monthly'?' a month':'');
+    go.href='/donate.html?amount='+n+'&frequency='+freq;
+  };
+  amts.addEventListener('click',e=>{const b=e.target.closest('button');if(b){pick=b;render();}});
+  fOnce.addEventListener('click',()=>{freq='once';render();});
+  fMonth.addEventListener('click',()=>{freq='monthly';render();});
+  go.addEventListener('click',()=>window.gtag?.('event','year_review_give_click',{value:Number(pick.dataset.amount),currency:'USD',frequency:freq}));
+  render();
+}
+}
+</script>
+</body>
+</html>
