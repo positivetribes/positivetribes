@@ -70,7 +70,7 @@ With the connector, everyone checks in once, at the desk:
 
 ## Open questions
 
-- **For Redpoint (asked 2026-12-02):** read-only and facility-limited keys, check-in filters, webhooks, rate limits, partner terms, sandbox, external IDs.
+- **For Redpoint (asked 2026-12-02):** read-only and facility-limited keys, check-in filters, webhooks, rate limits, partner terms, external IDs. Redpoint replied the same day: they want to support the integration, their developers are reviewing these questions, and they offered a sandbox through a hand-off meeting (being scheduled).
 - **For each gym:**
   - how the desk checks program people in today
   - whether volunteers and leads check in at the desk too
