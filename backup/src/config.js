@@ -3,6 +3,10 @@ export const DATABASES = {
   hub: { binding: "HUB_DB" },
   admin: { binding: "ADMIN_DB" },
   "uep-scheduler": { binding: "UEP_SCHEDULER_DB" },
+  // Added 2026-12-03 from the first infra audit: live data that had no backup.
+  "climb-partners": { binding: "CLIMB_PARTNERS_DB" }, // Climb Partners app: climbers' emails and climbs
+  "wfa-commissions": { binding: "WFA_COMMISSIONS_DB" }, // WFA PoC: approved meetings and review state
+  "jg-site": { binding: "JG_SITE_DB" }, // JG Healthcare preview site: contact form inquiries
 };
 
 // Client slug (same as status/src/config.js) -> the databases that hold that client's data. The client's public
