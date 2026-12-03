@@ -49,6 +49,11 @@ With the connector, everyone checks in once, at the desk:
     - Store the CheckIn ID with each desk-sourced attendance mark.
     - Un-mark it if a later poll in the session window no longer returns that ID. Manual marks are never touched.
     - Run a final poll at session end.
+  - **A parameterized custom report works as a batch read** (sandbox, 2026-12-03). It's one request per session for all booked people.
+    - SQL (MySQL), behind a required `# query` line: `check_ins` filtered on a fixed `facility_id`, `FIND_IN_SET(customer_id, ?)` for a comma list of customer numbers, and `check_in_utc BETWEEN ? AND ?`. Select only `customer_id`, `check_in_utc` and `status`.
+    - Results come back with prettified column names ("Customer Id"), numeric customer IDs and a numeric status (1 = OK).
+    - A key with only the `customReport` query and CustomReport `id`/`name`/`active`/`execute` can run it, and is refused `customer` and `facilities`.
+    - **Caveat:** `execute` is granted per type, not per report, so such a key can likely run any saved report whose ID it knows. To confirm.
   - Access is per organization: each gym org's admin creates the key. An integrator's own seat costs about $99/month and is normally unnecessary.
   - Redpoint offered a sandbox (one org, two facilities), open-ended for integration work.
 - **From the API reference (read 2026-12-03):**
