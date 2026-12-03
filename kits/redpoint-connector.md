@@ -36,7 +36,13 @@ With the connector, everyone checks in once, at the desk:
   - Custom reports: `customReport(id) { execute(input: { bindings }) }`. The SQL takes `?` placeholders, up to 20 string bindings, so a saved report can be parameterized by customer and time window.
   - `Customer.externalId` can be read and looked up (`customerByExternalId`), but no create or update input sets it.
   - No webhooks, subscriptions or rate limits are documented.
-- **Still asked of Redpoint's developers:** push or webhooks, rate limits, scoped keys on the roadmap, written agreement that an org-wide key used only for single-person reads is acceptable, how `externalId` gets set, and how voided and program check-ins appear.
+- **Developer answers (2026-12-03):**
+  - No partner program yet; Redpoint wants to see a working demo, then discuss a partnership.
+  - Keys are not facility-limited, **except through custom report endpoints**. Better least privilege: a key allowed only to run custom reports, plus one saved report filtered to one facility and the program's booked customers. This needs testing in the sandbox.
+  - No webhooks. Use `Customer.checkIns` with the date filter.
+  - **Rate limit: 60 requests per minute for the whole organization**, plus GraphQL complexity limits. A multi-gym chain's other integrations share that budget. Design for one call per session per poll (a parameterized custom report, or batched aliases), not one per person, and back off on errors.
+  - Don't rely on `externalId`; it maps imported customers to their old system. Store the Redpoint customer ID on our side. A staff duplicate merge can change a customer's ID, so treat "customer not found" as "needs relinking" and send it to the review list.
+- **Still asked of Redpoint's developers:** scoped keys on the roadmap, written agreement that an org-wide key used only for single-person reads is acceptable, and how voided and program check-ins appear.
 
 ## Design
 
