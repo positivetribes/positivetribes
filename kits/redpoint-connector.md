@@ -53,7 +53,12 @@ With the connector, everyone checks in once, at the desk:
     - SQL (MySQL), behind a required `# query` line: `check_ins` filtered on a fixed `facility_id`, `FIND_IN_SET(customer_id, ?)` for a comma list of customer numbers, and `check_in_utc BETWEEN ? AND ?`. Select only `customer_id`, `check_in_utc` and `status`.
     - Results come back with prettified column names ("Customer Id"), numeric customer IDs and a numeric status (1 = OK).
     - A key with only the `customReport` query and CustomReport `id`/`name`/`active`/`execute` can run it, and is refused `customer` and `facilities`.
-    - **Caveat:** `execute` is granted per type, not per report, so such a key can likely run any saved report whose ID it knows. To confirm.
+    - **But a report key can run any saved report** (confirmed in the sandbox). `execute` is granted per type, so the key also runs reports that return names, and gym staff can add or edit reports at any time. It is not tighter than the check-in key.
+  - **Use the check-in key.** It has field-level Type permissions (`Customer.id`/`checkIns` and check-in fields only), so it can never return names. Batch with GraphQL aliases for one request per session. The custom-report route is only a fallback.
+  - **Aliased batch read: tested** (sandbox, 2026-12-03).
+    - Up to 50 `customer(id) { checkIns(filter, first: 10) }` aliases fit in one request under the complexity limit.
+    - Each request counts once against the 60/min budget, whatever the number of aliases. 50 aliases took under 1 second.
+    - An unknown ID returns null for its alias only, so that link goes to review and the rest still return.
   - Access is per organization: each gym org's admin creates the key. An integrator's own seat costs about $99/month and is normally unnecessary.
   - Redpoint offered a sandbox (one org, two facilities), open-ended for integration work.
 - **From the API reference (read 2026-12-03):**
@@ -64,7 +69,7 @@ With the connector, everyone checks in once, at the desk:
   - No webhooks, subscriptions or rate limits are documented.
 - **Developer answers (2026-12-03):**
   - No partner program yet; Redpoint wants to see a working demo, then discuss a partnership.
-  - Keys are not facility-limited, **except through custom report endpoints**. Better least privilege: a key allowed only to run custom reports, plus one saved report filtered to one facility and the program's booked customers. This needs testing in the sandbox.
+  - Keys are not facility-limited, **except through custom report endpoints**. Better least privilege: a key allowed only to run custom reports, plus one saved report filtered to one facility and the program's booked customers. Tested in the sandbox on 2026-12-03: the report works, but the key can run *every* saved report, so it is not tighter (see above).
   - No webhooks. Use `Customer.checkIns` with the date filter.
   - **Rate limit: 60 requests per minute for the whole organization**, plus GraphQL complexity limits. A multi-gym chain's other integrations share that budget. Design for one call per session per poll (a parameterized custom report, or batched aliases), not one per person, and back off on errors.
   - Don't rely on `externalId`; it maps imported customers to their old system. Store the Redpoint customer ID on our side. A staff duplicate merge can change a customer's ID, so treat "customer not found" as "needs relinking" and send it to the review list.
