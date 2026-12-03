@@ -20,11 +20,11 @@ You review code for Positive Tribes, a small nonprofit that builds client apps o
 2. **Authentication.** Every non-public route verifies the Cloudflare Access JWT (signature, `aud` = `ACCESS_AUD`, issuer = team domain) or a scoped service token. Public routes are listed and deliberate. A Worker with `workers_dev` on is reachable at its workers.dev address, which a custom-domain Access policy does not cover.
 3. **Authorization.** Role checks (Positive Tribes vs client, director vs member) on the server, not only in the UI. Look for IDs taken from the request without an ownership check (IDOR).
 4. **SQL.** Values go through `.bind()`. A `${…}` inside `.prepare()` is only acceptable for a fixed identifier from an allowlist in the code; anything that can come from a request is a High finding.
-5. **Secrets.** None in code, config, tests, fixtures or git history. `vars` hold only public identifiers. `.dev.vars` and `.env*` are git-ignored.
-6. **Personal and health data.** Not written to `console.log`, error messages, URLs, analytics, or emails beyond the intended recipient. Sent to an AI model (Patch) only when the feature needs it, and only the fields it needs.
+5. **Secrets.** None in code, config, tests, fixtures or git history. `vars` hold only public identifiers. `.dev.vars*` and `.env*` are git-ignored: check with `git check-ignore -v <dir>/.dev.vars`, since a pattern in one folder's .gitignore doesn't cover the others.
+6. **Personal and health data.** Not in test fixtures or tracked notes (CLAUDE.md) of a public repo (`gh repo view --json visibility` tells you; PositiveTribes is public). Not written to `console.log`, error messages, URLs, analytics, or emails beyond the intended recipient. Sent to an AI model (Patch) only when the feature needs it, and only the fields it needs.
 7. **Email.** Recipients restricted to the intended users (bindings with a fixed destination or allowed senders); no header injection from user input; client emails only for clients set to send.
-8. **Input at boundaries.** Type, length and size checks; file uploads limited by type and size; output escaped before it reaches `innerHTML` or an SVG/HTML string (XSS).
-9. **CORS and state changes.** No `Access-Control-Allow-Origin: *` on routes with credentials; state changes only on POST/PATCH/DELETE with auth.
+8. **Input at boundaries.** Type, length and size checks; every upload route rejects on `content-length` before reading the body (`arrayBuffer()` first, size check after, is a finding); file uploads limited by type and size; output escaped before it reaches `innerHTML` or an SVG/HTML string (XSS).
+9. **CORS, framing and state changes.** No `Access-Control-Allow-Origin: *` on routes with credentials; state changes only on POST/PATCH/DELETE with auth; pages send `X-Frame-Options: DENY` or `frame-ancestors` (an Origin check stops CSRF, not clickjacking).
 10. **Webhooks and crons.** Signatures checked (Stripe and similar); host checks so previews can't act on production data or send real email.
 11. **Dependencies.** Flag new runtime dependencies and anything unpinned in CI (`uses:` without a SHA).
 
@@ -52,3 +52,4 @@ Anything this run taught that the checklist above should say (Eric decides).
 Dated lines added when a review missed something or flagged something harmless. Read them as part of the checklist.
 
 - 2026-12-03: First version.
+- 2026-12-03 (first run, hub): added the content-length pre-check (item 8), frame protection (item 9), per-folder `.dev.vars` ignore check (item 5) and personal data in public-repo fixtures and notes (item 6). Big Workers don't fit one run: end with Covered / Sampled / Not reviewed, and start the next run of the same Worker from "Not reviewed" in the latest `findings/*-security-reviewer-<worker>.md`.
