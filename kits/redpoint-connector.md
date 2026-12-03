@@ -30,7 +30,13 @@ With the connector, everyone checks in once, at the desk:
   - Rate limit: "several queries per minute" (to confirm).
   - Access is per organization: each gym org's admin creates the key. An integrator's own seat costs about $99/month and is normally unnecessary.
   - Redpoint offered a sandbox (one org, two facilities), open-ended for integration work.
-- **Still asked of Redpoint's developers:** a standard check-in query by customer and time window (no custom report), push or webhooks, the exact rate limit, scoped keys on the roadmap, and written agreement that an org-wide key used only for single-person reads is acceptable.
+- **From the API reference (read 2026-12-03):**
+  - One customer's check-ins: `customer(id) { checkIns(filter: { facilityId, checkInDate: { after, before } }) }`. `CheckInFilter` has only `gateId`, `facilityId` and `checkInDate` (UTC, 1-second resolution).
+  - `CheckIn` carries `checkInUtc`, `checkOutUtc`, `facility`, `gate`, `customer` and `status` (OK, WARN, ALERT). It has no voided flag and no link to a booking or program. Local time comes from `Facility.timezone`.
+  - Custom reports: `customReport(id) { execute(input: { bindings }) }`. The SQL takes `?` placeholders, up to 20 string bindings, so a saved report can be parameterized by customer and time window.
+  - `Customer.externalId` can be read and looked up (`customerByExternalId`), but no create or update input sets it.
+  - No webhooks, subscriptions or rate limits are documented.
+- **Still asked of Redpoint's developers:** push or webhooks, rate limits, scoped keys on the roadmap, written agreement that an org-wide key used only for single-person reads is acceptable, how `externalId` gets set, and how voided and program check-ins appear.
 
 ## Design
 
