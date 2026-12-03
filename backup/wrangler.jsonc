@@ -15,7 +15,11 @@
   "d1_databases": [
     { "binding": "HUB_DB", "database_name": "hub-db", "database_id": "bfa66ad3-605c-4b6c-923e-2329f17e89bf" },
     { "binding": "ADMIN_DB", "database_name": "positivetribes-admin-db", "database_id": "c74ab999-3171-432b-9234-da16795e7e50" },
-    { "binding": "UEP_SCHEDULER_DB", "database_name": "uep-scheduler-db", "database_id": "128aa211-3279-48ba-a565-6bd58a3777fb" }
+    { "binding": "UEP_SCHEDULER_DB", "database_name": "uep-scheduler-db", "database_id": "128aa211-3279-48ba-a565-6bd58a3777fb" },
+    // Added 2026-12-03 (infra audit: live data with no backup).
+    { "binding": "CLIMB_PARTNERS_DB", "database_name": "climb-partners-db", "database_id": "84135d4c-f5ab-4359-9d0e-cfce1eb10962" },
+    { "binding": "WFA_COMMISSIONS_DB", "database_name": "wfa-commissions", "database_id": "7fad9bd2-bce7-46c8-8384-8bf6d78e2855" },
+    { "binding": "JG_SITE_DB", "database_name": "jg-site", "database_id": "10a925f8-742f-403c-ba57-7271470e25c1" }
   ],
   "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "tribe-backups" }]
 }

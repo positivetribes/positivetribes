@@ -29,6 +29,11 @@ export const PLAYBOOK = {
   ],
   "kits": [
     {
+      "title": "Security and infra agents",
+      "summary": "Read-only Claude Code subagents that review security and keep track of infrastructure across all of ~/Projects. Plan and progress (keep it current as phases land): https://claude.ai/artifact/YaBtwab194X9VxgJaCMBFK",
+      "path": "kits/agents/"
+    },
+    {
       "title": "Intro package kit: a ready-to-send packet for new prospects",
       "summary": "One PDF per prospect, so the one-pager is never forgotten again (it was missed in the Outdoor Lab email of 2026-11-15). First used for Mission:Wolf and Wildlife for All, 2026-11-15.",
       "path": "kits/intro-package/"
@@ -42,6 +47,11 @@ export const PLAYBOOK = {
       "title": "Proposal kit: header and footer",
       "summary": "Every proposal (Google Doc and the PDF sent to the client) carries the same header and footer. Copy them from the UEP Climb Scheduler proposal PDF.",
       "path": "kits/proposal-header-footer.md"
+    },
+    {
+      "title": "Gym check-in connector: Redpoint HQ (design, discovery stage)",
+      "summary": "Status: discovery as of 2026-12-02. No code, and no gym key held. First intended use is a client's session scheduler at a partner climbing gym. This doc is the start of a reusable kit for any client whose programs run at Redpoint gyms. Client-specific notes stay in that client's private project notes, not here.",
+      "path": "kits/redpoint-connector.md"
     },
     {
       "title": "Requirements file (standard for every client project)",
