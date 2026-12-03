@@ -106,10 +106,13 @@ With the connector, everyone checks in once, at the desk:
   - Keys are entered once through an admin screen and never shown again. Rotating or revoking one is a single step.
 - **Data minimization:**
   - Keep only "checked in at <time>" per booked person. Discard other customer fields as soon as they're read.
-  - Nothing about the program, its members or their health ever goes to the gym.
+  - Nothing about the program, its members or their health is sent to the gym. But the lookups themselves show Redpoint (and possibly the gym, through its API logs) which customers the program asks about at session times, i.e. who takes part. Where taking part implies a health condition, say so in the privacy notice and decide whether people are told or asked before they're linked.
   - The gym's owner agrees in writing to the check-in data the program receives.
   - The program's owner approves the connector, with their counsel checking the privacy notice.
 - **Isolation:** settings, links and keys are scoped per gym (`location_id`). One gym's key is never used for another gym.
+- **Settings name the secret, never hold it:** a row stores only the Worker secret's name, limited to a `REDPOINT_KEY_` prefix in both the code and a database CHECK, so an admin can't point it at another secret. The org is a single host label, so calls only ever go to `https://<org>.rphq.com`.
+- **One call per poll, claimed first:** the org's 60/min budget is shared. Claim each poll in one atomic database step (a conditional update, then check that one row changed) before calling Redpoint. Reading a "last tried" time and writing it after the call lets requests that arrive together all through.
+- **Store error codes, not error text:** GraphQL errors can repeat a variable such as a customer ID. Keep a short fixed code (timeout, http_429, http_5xx, graphql_error).
 
 ## Commercial shape (to test)
 
