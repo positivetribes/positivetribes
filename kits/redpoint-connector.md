@@ -1,6 +1,6 @@
 # Gym check-in connector: Redpoint HQ (design, discovery stage)
 
-Status: discovery as of 2026-12-02. No code, and no gym key held. First intended use is a client's session scheduler at a partner climbing gym. This doc is the start of a reusable kit for any client whose programs run at Redpoint gyms. Client-specific notes stay in that client's private project notes, not here.
+Status: discovery as of 2026-12-03. Sandbox access held; no code, and no live gym key. First intended use is a client's session scheduler at a partner climbing gym. This doc is the start of a reusable kit for any client whose programs run at Redpoint gyms. Client-specific notes stay in that client's private project notes, not here.
 
 Direction (decided 2026-12-02): the gym's front desk stays the place where people check in, and the scheduler **reads** those check-ins. An earlier draft had the scheduler writing check-ins into Redpoint. We dropped it because gyms want everyone checked in at the desk anyway (waivers, headcount, liability).
 
@@ -22,10 +22,15 @@ With the connector, everyone checks in once, at the desk:
   - `facilities` for setup.
 - **No mutations are used.**
 - **Not available:** webhooks, so new check-ins have to be found by polling.
-- **Unknown, asked of Redpoint 2026-12-02:**
-  - whether a key can be read-only and limited to one facility (keys look org-wide)
-  - the `CheckInFilter` fields, and whether webhooks are planned
-  - rate limits, partner terms, a sandbox, and external IDs.
+- **Learned on the sandbox hand-off (2026-12-03):**
+  - API keys are **organization-wide**. They can't be limited to one facility and have no read-only switch. A key is limited only by the query and mutation permissions ticked when it's created, so a key with only check-in and customer query permissions is effectively read-only.
+  - Only an org admin can create a key. The key list shows "last used" and a description; no per-key read log was shown.
+  - Saved custom reports (SQL, or Redpoint's AI report builder) become API endpoints. They are pull only, like everything else.
+  - A person who scans in while holding a booking in a program plan is checked into that program automatically. Some gyms already run a program plan for a partner program.
+  - Rate limit: "several queries per minute" (to confirm).
+  - Access is per organization: each gym org's admin creates the key. An integrator's own seat costs about $99/month and is normally unnecessary.
+  - Redpoint offered a sandbox (one org, two facilities), open-ended for integration work.
+- **Still asked of Redpoint's developers:** a standard check-in query by customer and time window (no custom report), push or webhooks, the exact rate limit, scoped keys on the roadmap, and written agreement that an org-wide key used only for single-person reads is acceptable.
 
 ## Design
 
@@ -51,8 +56,8 @@ With the connector, everyone checks in once, at the desk:
 ## Security model (must hold before any key is accepted)
 
 - **Least privilege:**
-  - Prefer a read-only key limited to one facility, or a partner key.
-  - With a broader key, call only single-customer reads for linked people, never list queries, `customReport`, invoices or any mutation, and put that in writing to the gym's owner.
+  - Redpoint keys are org-wide (confirmed 2026-12-03). Create them with only check-in and customer query permissions and no mutations, and record that in the key's description.
+  - Even so, call only single-customer reads for linked people, never list queries, `customReport`, invoices or any mutation, and put that in writing to the gym's owner.
 - **Secrets:**
   - Keys are encrypted at rest (a Worker secret, or D1 encrypted with a key held in a Worker secret). They never go in git, logs or prompts.
   - Keys are entered once through an admin screen and never shown again. Rotating or revoking one is a single step.
@@ -70,7 +75,7 @@ With the connector, everyone checks in once, at the desk:
 
 ## Open questions
 
-- **For Redpoint (asked 2026-12-02):** read-only and facility-limited keys, check-in filters, webhooks, rate limits, partner terms, external IDs. Redpoint replied the same day: they want to support the integration, their developers are reviewing these questions, and they offered a sandbox through a hand-off meeting (being scheduled).
+- **For Redpoint (developers, after the 2026-12-03 hand-off):** a standard check-in query without a custom report, push, rate limits, scoped keys, written OK for a narrow-use org-wide key, external IDs. Next step on their side: a demo for their leadership, then talk of a formal partnership.
 - **For each gym:**
   - how the desk checks program people in today
   - whether volunteers and leads check in at the desk too
