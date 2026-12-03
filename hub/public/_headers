@@ -1,0 +1,8 @@
+# Static asset headers (Cloudflare Workers assets). The hub must never be shown inside another site's frame:
+# a hidden frame could trick a signed-in director into clicking Sign off or Confirm (clickjacking).
+# Nothing embeds the hub (checked 2026-12-03); the API's JSON responses don't need this.
+/*
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin

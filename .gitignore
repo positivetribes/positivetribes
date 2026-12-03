@@ -3,6 +3,8 @@
 /.wrangler/
 /node_modules/
 .env*
+# Wrangler's local secrets (this repo is public)
+.dev.vars*
 
 .claude/settings.local.json
 
