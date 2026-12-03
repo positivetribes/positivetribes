@@ -63,7 +63,7 @@ With the connector, everyone checks in once, at the desk:
   - Redpoint offered a sandbox (one org, two facilities), open-ended for integration work.
 - **From the API reference (read 2026-12-03):**
   - One customer's check-ins: `customer(id) { checkIns(filter: { facilityId, checkInDate: { after, before } }) }`. `CheckInFilter` has only `gateId`, `facilityId` and `checkInDate` (UTC, 1-second resolution).
-  - `CheckIn` carries `checkInUtc`, `checkOutUtc`, `facility`, `gate`, `customer` and `status` (OK, WARN, ALERT). It has no voided flag and no link to a booking or program. Local time comes from `Facility.timezone`.
+  - `CheckIn` carries `checkInUtc`, `checkOutUtc`, `facility`, `gate`, `customer` and `status` (OK, WARN, ALERT). It has no voided flag and no link to a booking or program. Local time comes from `Facility.timezone`. Show desk times in the gym's time zone, like the session times beside them; a viewer in another zone otherwise sees a check-in hours before the session.
   - Custom reports: `customReport(id) { execute(input: { bindings }) }`. The SQL takes `?` placeholders, up to 20 string bindings, so a saved report can be parameterized by customer and time window.
   - `Customer.externalId` can be read and looked up (`customerByExternalId`), but no create or update input sets it.
   - No webhooks, subscriptions or rate limits are documented.
