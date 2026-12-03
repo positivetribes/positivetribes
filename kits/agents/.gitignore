@@ -1,0 +1,5 @@
+# Outputs stay out of git: this repo is public. They are backed up by the nightly Projects copy to the home server.
+findings/
+infra-inventory.md
+inventory.json
+private.md
