@@ -15,7 +15,8 @@ With the connector, everyone checks in once, at the desk:
 
 ## What Redpoint's API offers (portal.redpointhq.com/docs/api/v1, read 2026-12-02)
 
-- **Calls:** GraphQL at `https://<org>.rphq.com/api/graphql`, with the header `Authorization: Bearer <token>`. The token comes from the gym's dashboard (Manage → Organization & Settings → API Keys). The header `X-Redpoint-Hq-Facility: <3-letter code>` selects the facility.
+- **Calls:** GraphQL at `https://<org>.rphq.com/api/graphql`, with the header `Authorization: Bearer <token>`. The token comes from the gym's dashboard (Manage → Org and Facility Settings → API Keys, behind an admin PIN). The header `X-Redpoint-Hq-Facility: <3-letter code>` selects the facility.
+  - **`<org>` is the org host, not the dashboard host** (sandbox, 2026-12-03). Dashboards are served per location at `<org>-<fac>.rphq.com`, and a POST there returns 405. Strip the `-<fac>` suffix for the API. The upper-cased suffix is the facility header code. `Facility.shortName` is a display name, not that code.
 - **Reads we need:**
   - `customer(id)` and its `checkIns`, or `checkIns` filtered to one customer and a time window
   - `customerByExternalId` and a narrow `customers` match, for linking only
@@ -23,11 +24,31 @@ With the connector, everyone checks in once, at the desk:
 - **No mutations are used.**
 - **Not available:** webhooks, so new check-ins have to be found by polling.
 - **Learned on the sandbox hand-off (2026-12-03):**
-  - API keys are **organization-wide**. They can't be limited to one facility and have no read-only switch. A key is limited only by the query and mutation permissions ticked when it's created, so a key with only check-in and customer query permissions is effectively read-only.
+  - API keys are **organization-wide**. They can't be limited to one facility and have no read-only switch.
+  - **Key permissions are finer than first thought** (sandbox, 2026-12-03). There are four tabs:
+    - **Query:** per top-level field.
+    - **Mutation:** per mutation.
+    - **Node:** which types `node(id)` can fetch.
+    - **Type:** field by field.
+  - So a key can read a customer's `id` and `checkIns` with no name, email or other profile fields.
+  - Minimum key for the connector:
+    - Query: `customer` and `facilities`. Leave out `checkIns`, which lists the whole org's check-ins.
+    - Mutation and Node: none.
+    - Type: only the CheckIn, Gate, Facility and Customer fields the connector reads.
   - Only an org admin can create a key. The key list shows "last used" and a description; no per-key read log was shown.
   - Saved custom reports (SQL, or Redpoint's AI report builder) become API endpoints. They are pull only, like everything else.
   - A person who scans in while holding a booking in a program plan is checked into that program automatically. Some gyms already run a program plan for a partner program.
-  - Rate limit: "several queries per minute" (to confirm).
+  - Rate limit: confirmed in response headers (sandbox, 2026-12-03): `x-ratelimit-limit: 60` and `x-ratelimit-remaining`, counted across calls. No reset header and no GraphQL `extensions` cost on a normal response.
+  - IDs are opaque base64 global IDs (for example, base64 of `Facility:8`). Store them as opaque strings.
+    - The dashboard shows plain numbers instead (the customer page URL has `?customerId=<n>`).
+    - `customer(id: "<n>")` returns null, not an error, so convert with `base64("Customer:<n>")` before querying. Otherwise every link looks "not found".
+  - `DateTime` input is UTC as `YYYY-MM-DD HH:MM:SS`. ISO `T…Z` is rejected. Output uses the same format.
+  - `customer(id) { checkIns(filter: { facilityId, checkInDate }) }` works with a key that has only the `customer` query plus Type permissions for Customer `id`/`checkIns` and the CheckIn, Gate and Facility fields (sandbox, 2026-12-03).
+  - **A live desk check-in shows up in the API within seconds.** `status` is `ALERT` when the desk shows red warnings (no access plan or waiver), and `OK` otherwise, but the person is still checked in. Treat any status as present; WARN/ALERT can be shown to staff.
+  - **A check-in deleted at the desk disappears from the API.** There's no voided flag and no tombstone.
+    - Store the CheckIn ID with each desk-sourced attendance mark.
+    - Un-mark it if a later poll in the session window no longer returns that ID. Manual marks are never touched.
+    - Run a final poll at session end.
   - Access is per organization: each gym org's admin creates the key. An integrator's own seat costs about $99/month and is normally unnecessary.
   - Redpoint offered a sandbox (one org, two facilities), open-ended for integration work.
 - **From the API reference (read 2026-12-03):**
@@ -42,7 +63,7 @@ With the connector, everyone checks in once, at the desk:
   - No webhooks. Use `Customer.checkIns` with the date filter.
   - **Rate limit: 60 requests per minute for the whole organization**, plus GraphQL complexity limits. A multi-gym chain's other integrations share that budget. Design for one call per session per poll (a parameterized custom report, or batched aliases), not one per person, and back off on errors.
   - Don't rely on `externalId`; it maps imported customers to their old system. Store the Redpoint customer ID on our side. A staff duplicate merge can change a customer's ID, so treat "customer not found" as "needs relinking" and send it to the review list.
-- **Still asked of Redpoint's developers:** scoped keys on the roadmap, written agreement that an org-wide key used only for single-person reads is acceptable, and how voided and program check-ins appear.
+- **Still asked of Redpoint's developers:** scoped keys on the roadmap, written agreement that an org-wide key used only for single-person reads is acceptable, and how program check-ins appear (deleted check-ins: answered in the sandbox, they disappear).
 
 ## Design
 
