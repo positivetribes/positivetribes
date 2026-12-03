@@ -20,8 +20,8 @@ Paths are relative to the Projects folder you are given (on the Mac `~/Projects`
 ## Checklist
 
 1. **Changes since last run.** Each one: expected (a commit or CLAUDE.md note explains it) or unexplained.
-2. **Exposure.** Every public address (route or workers.dev) is meant to be public. A Worker with `workers.dev` on and no Access check in code, holding client data, is High until shown otherwise (a custom-domain Access policy does not cover workers.dev). Concepts and PoCs with only sample data are Low.
-3. **Backups.** Every production D1 holding client or Positive Tribes data is in the backup config. Preview databases and retired Workers don't need it; say which you treated as which and why.
+2. **Exposure.** Every public address (route or workers.dev) is meant to be public. Use the inventory's "Own auth" column (a keyword match: confirm in source before relying on it) to tell a passcode/PIN/sessions app from one with no auth; also flag routes that exist outside the config (a hostname named in CLAUDE.md but not in `routes`). A Worker with `workers.dev` on and no Access check in code, holding client data, is High until shown otherwise (a custom-domain Access policy does not cover workers.dev). Concepts and PoCs with only sample data are Low.
+3. **Backups.** Every production D1 **and R2 bucket** holding client or Positive Tribes data is backed up (tribe-backup covers D1 only, so an R2 bucket needs its own copy). Preview databases and retired Workers don't need it; say which you treated as which and why.
 4. **Monitoring.** Every live client-facing service has a tribe-status or Kuma check; every cron that matters has a way to report failure.
 5. **Secrets.** Each secret name in the inventory is documented somewhere (CLAUDE.md, README or a wrangler comment) so it can be rotated and found in Vaultwarden. Never ask for or print values.
 6. **Crons.** Each cron is documented with its purpose; weekday crons use names (`MON`), since Cloudflare counts 1 as Sunday; every-minute crons are justified.
@@ -52,3 +52,4 @@ Return the report as your final message; the caller saves it. No secret values, 
 ## Lessons
 
 - 2026-12-03: First version. The first run sets the baseline: expect many findings; label each so later runs can say "still open".
+- 2026-12-03 (first run): R2 buckets were outside the backup check; added to item 3. The inventory now has an "Own auth" column, a separate "probably not secret" list (limits, TZ, GITHUB_*, *_DEV) and a warning for D1 bindings with no name/id, so don't re-ask those. Decided findings live in `findings/2026-12-03-infra-auditor.md` with a Status column: carry it forward.

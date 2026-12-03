@@ -54,6 +54,10 @@ function sourceFiles(dir, top = dir, acc = []) {
   return acc;
 }
 
+// Lesson 2026-12-03 (infra-auditor): show a Worker's own auth, and keep obvious non-secrets out of the secrets list.
+const OWN_AUTH = [['passcode', /passcode/i], ['PIN', /\bPIN\b|_PIN\b/], ['sign-in codes', /sign-?in code|CODE_PEPPER|login code/i],
+  ['sessions', /session/i], ['invite code', /INVITE_CODE/], ['Turnstile', /turnstile/i], ['token', /Bearer |DASHBOARD_TOKEN/]];
+const NOT_SECRET = /^(GITHUB_|ENVIRONMENT$)|(_LIMIT|_TZ|_DEV|_SUBJECT|_NAMES|_SKILLS)$/;
 const names = (arr, key) => (arr || []).map(x => x[key]).filter(Boolean);
 const workers = [];
 for (const file of findConfigs(root).sort()) {
@@ -74,20 +78,23 @@ for (const file of findConfigs(root).sort()) {
   };
   const bindingNames = new Set([...Object.values(bindings).flat().map(b => b.split(/[→:]/).pop()), ...Object.values(bindings).flat().map(b => b.split('→')[0])]);
   const used = new Set(), interp = [];
-  let accessCheck = false;
+  let accessCheck = false, ownAuth = new Set();
   for (const f of sourceFiles(dir)) {
     const t = readFileSync(f, 'utf8');
     for (const m of t.matchAll(/\benv\.([A-Z][A-Z0-9_]+)\b/g)) used.add(m[1]);
     if (/cf-access-jwt-assertion|ACCESS_AUD/i.test(t)) accessCheck = true;
+    for (const [k, re] of OWN_AUTH) if (re.test(t)) ownAuth.add(k);
     const lines = t.split('\n');
     lines.forEach((l, i) => { if (/\.prepare\(\s*`[^`]*\$\{/.test(l)) interp.push(`${relative(root, f)}:${i + 1}`); });
   }
-  const secrets = [...used].filter(n => !vars.includes(n) && !bindingNames.has(n)).sort();
+  const unset = [...used].filter(n => !vars.includes(n) && !bindingNames.has(n)).sort();
+  const secrets = unset.filter(n => !NOT_SECRET.test(n)), otherEnv = unset.filter(n => NOT_SECRET.test(n));
+  const warnings = (c.d1_databases || []).filter(d => !d.database_name || !d.database_id).map(d => `D1 binding ${d.binding} has no database_name/id in config (set in the dashboard?)`);
   const routes = [...(c.routes || []).map(r => typeof r === 'string' ? r : r.pattern), ...(c.route ? [typeof c.route === 'string' ? c.route : c.route.pattern] : [])];
   workers.push({
     name: c.name, path: relative(root, dir), compatibility_date: c.compatibility_date || '',
     workers_dev: c.workers_dev !== false, routes, crons: c.triggers?.crons || [],
-    vars, secrets, bindings: Object.fromEntries(Object.entries(bindings).filter(([, v]) => v.length)),
+    vars, secrets, other_env: otherEnv, own_auth: [...ownAuth].sort(), warnings, bindings: Object.fromEntries(Object.entries(bindings).filter(([, v]) => v.length)),
     access_check_in_code: accessCheck, sql_interpolation: interp,
   });
 }
@@ -101,7 +108,7 @@ if (existsSync(prevFile)) {
   const cur = Object.fromEntries(workers.map(w => [w.path, w]));
   for (const p of Object.keys(cur)) if (!prev[p]) changes.push(`added: ${p}`);
   for (const p of Object.keys(prev)) if (!cur[p]) changes.push(`removed: ${p}`);
-  for (const p of Object.keys(cur)) if (prev[p]) for (const k of ['crons', 'routes', 'vars', 'secrets', 'bindings', 'workers_dev', 'compatibility_date', 'access_check_in_code', 'sql_interpolation'])
+  for (const p of Object.keys(cur)) if (prev[p]) for (const k of ['crons', 'routes', 'vars', 'secrets', 'bindings', 'workers_dev', 'compatibility_date', 'access_check_in_code', 'own_auth', 'sql_interpolation'])
     if (JSON.stringify(prev[p][k]) !== JSON.stringify(cur[p][k])) changes.push(`changed: ${p} ${k}`);
 }
 
@@ -112,13 +119,15 @@ const ok = workers.filter(w => !w.error);
 const months = d => d ? Math.floor((Date.now() - Date.parse(d)) / 2.63e9) : 99;
 let md = `# Infra inventory\n\nGenerated ${today} by \`kits/agents/inventory.mjs\` from ${workers.length} Worker configs. Names only: no var values or secrets.\n` +
   `Regenerate with \`node PositiveTribes/kits/agents/inventory.mjs\`; the infra-auditor agent reviews it.\n\n`;
-md += `## Summary\n\n| Worker | Folder | Public address | workers.dev | Crons | Access in code | Compat date |\n|---|---|---|---|---|---|---|\n`;
-for (const w of ok) md += `| ${w.name} | \`${w.path}\` | ${w.routes.join(', ') || '—'} | ${w.workers_dev ? 'on' : 'off'} | ${w.crons.map(c => '`' + c + '`').join(' ') || '—'} | ${w.access_check_in_code ? 'yes' : 'no'} | ${w.compatibility_date}${months(w.compatibility_date) > 6 ? ' (old)' : ''} |\n`;
-for (const w of workers.filter(w => w.error)) md += `| ? | \`${w.path}\` | ${w.error} | | | | |\n`;
+md += `## Summary\n\n| Worker | Folder | Public address | workers.dev | Crons | Access in code | Own auth | Compat date |\n|---|---|---|---|---|---|---|---|\n`;
+for (const w of ok) md += `| ${w.name} | \`${w.path}\` | ${w.routes.join(', ') || '—'} | ${w.workers_dev ? 'on' : 'off'} | ${w.crons.map(c => '`' + c + '`').join(' ') || '—'} | ${w.access_check_in_code ? 'yes' : 'no'} | ${w.own_auth.join(', ') || '—'} | ${w.compatibility_date}${months(w.compatibility_date) > 6 ? ' (old)' : ''} |\n`;
+for (const w of workers.filter(w => w.error)) md += `| ? | \`${w.path}\` | ${w.error} | | | | | |\n`;
 md += `\n## Details\n`;
 for (const w of ok) {
   md += `\n### ${w.name} (\`${w.path}\`)\n\n`;
   md += `- Vars: ${w.vars.join(', ') || '—'}\n- Secrets (from code): ${w.secrets.join(', ') || '—'}\n`;
+  if (w.other_env.length) md += `- Other env names, probably not secret: ${w.other_env.join(', ')}\n`;
+  for (const x of w.warnings) md += `- Warning: ${x}\n`;
   for (const [k, v] of Object.entries(w.bindings)) md += `- ${k}: ${v.join(', ')}\n`;
   if (w.sql_interpolation.length) md += `- SQL built with \${…} (check each is a fixed name, not user input): ${w.sql_interpolation.join(', ')}\n`;
 }
