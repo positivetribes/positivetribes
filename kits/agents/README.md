@@ -21,6 +21,8 @@ Plan and progress (keep it current as phases land): https://claude.ai/artifact/Y
 | dependency check | none (script) | `npm audit --omit=dev` in `run-weekly.sh` | Phase 2: a script, not an agent; the infra-auditor rates the results |
 | homeserver-checker | — | — | Dropped 2026-12-05: Kuma already watches ZFS, backups, disks, updates and temperatures |
 | incident-responder | Opus | — | Phase 3 |
+| proposal-checker | Sonnet | Read, Grep, Glob, Bash (read-only, to parse Doc JSON), Google Docs and Drive read | Live 2026-12-05. Checks a proposal or meeting outline against the proposal kits and standing rules before it's sent |
+| email-preflight | Haiku | Gmail read (draft, thread, message, search) | Live 2026-12-05. Last check on every email draft: new replies since it was started, re-asked questions, links, signature, client-facing wording |
 
 ## Using them
 
