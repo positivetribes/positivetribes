@@ -9,6 +9,9 @@
     "run_worker_first": ["/api/*"]
   },
   "routes": [{ "pattern": "dogs.positivetribes.org", "custom_domain": true }],
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "dogs-files" }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

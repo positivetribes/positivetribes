@@ -89,6 +89,19 @@ textarea{min-height:60px;resize:vertical}
 .actions .right{display:flex;gap:8px;margin-left:auto}
 .confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--over-soft);color:var(--over);border-radius:8px;padding:8px 10px}
 .hint{font-size:12px;color:var(--muted)}
+.clip{font-size:12px;color:var(--muted);margin-left:6px;white-space:nowrap}
+.docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.doc{display:flex;flex-direction:column;gap:4px;min-width:0}
+.doc button.thumb{padding:0;border-radius:8px;overflow:hidden;aspect-ratio:3/4;background:var(--bg);display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--muted)}
+.doc img{width:100%;height:100%;object-fit:cover;display:block}
+.doc .cap{font-size:11px;line-height:1.3;color:var(--muted);overflow-wrap:anywhere}
+.doc .rm{font-size:11px;padding:2px 6px;align-self:flex-start;color:var(--muted)}
+.upload{display:inline-flex;align-items:center;gap:6px;border:1px dashed var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;font-size:13px;font-weight:600;color:var(--accent);align-self:flex-start}
+#viewer{width:min(900px,calc(100vw - 24px))}
+#viewer .vbody{display:flex;flex-direction:column;gap:10px;padding:14px}
+#viewer img{width:100%;height:auto;border-radius:8px}
+#viewer .vbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#viewer a{color:var(--accent)}
 @media (max-width:520px){.row{grid-template-columns:80px 1fr}.row .pill{grid-column:2;justify-self:start}.grid2{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:no-preference){.row{transition:background .15s}}
 </style>
@@ -149,6 +162,12 @@ textarea{min-height:60px;resize:vertical}
       <div class="field"><label for="fWeight">Weight (lb)</label><input id="fWeight" inputmode="decimal"></div>
     </div>
     <div class="field"><label for="fNotes">Notes</label><textarea id="fNotes"></textarea></div>
+    <div class="field">
+      <span class="legend">Paperwork</span>
+      <div class="docs" id="docList"></div>
+      <label class="upload">+ Attach photo or PDF<input type="file" id="fFile" accept="image/*,application/pdf" multiple hidden></label>
+      <span class="hint" id="docHint"></span>
+    </div>
     <div class="field" id="nextWrap"><label for="fNext">Then add the next one due in</label>
       <select id="fNext"><option value="0">Don't add a follow-up</option><option value="0.0833">1 month</option><option value="0.5">6 months</option><option value="1">1 year</option><option value="3">3 years</option></select>
       <span class="hint">Only applies when status is Done. Creates a "Not booked yet" record.</span></div>
@@ -162,10 +181,16 @@ textarea{min-height:60px;resize:vertical}
   </form>
 </dialog>
 
+<dialog id="viewer"><div class="vbody">
+  <div class="vbar"><b id="vTitle"></b><span><a id="vOpen" target="_blank" rel="noopener">Open full size</a> <button type="button" id="vClose">Close</button></span></div>
+  <img id="vImg" alt="">
+</div></dialog>
+
 <script>
 const DOGS=["Rosie","Roxy"];
 const SOON_DAYS=60;
-let pin="", records=[], filter="all", editing=null, loaded=false;
+let pin="", records=[], filter="all", editing=null, loaded=false, curDocs=[];
+const blobs=new Map();
 try{pin=localStorage.getItem("rr-pin")||""}catch(e){}
 try{const f=localStorage.getItem("rr-filter"); if(f) filter=f;}catch(e){}
 
@@ -198,6 +223,7 @@ function rowHTML(r){
   return `<button type="button" class="row" data-id="${esc(r.id)}">
     <span class="date">${esc(fmt(r.date))}<small>${esc(rel(daysUntil(r.date)))}</small></span>
     <span class="what"><span class="chip ${esc(r.dog)}">${esc(r.dog)}</span><b>${esc(r.item)}</b>
+      ${r.docs&&r.docs.length?`<span class="clip" title="Paperwork attached">📎 ${r.docs.length}</span>`:""}
       ${meta?`<div class="meta">${meta}</div>`:""}${r.notes?`<div class="note">${esc(r.notes)}</div>`:""}</span>
     ${pill(r)}</button>`;
 }
@@ -251,11 +277,12 @@ function openForm(r){
   $("fItem").value=r?.item||""; $("fDate").value=r?.date||todayISO();
   $("fStatus").value=r?.status||"done"; $("fVendor").value=r?.vendor||"";
   $("fWeight").value=r?.weight||""; $("fNotes").value=r?.notes||""; $("fNext").value="0";
+  curDocs=(r?.docs||[]).map(d=>({...d})); renderDocs();
   $("delBtn").hidden=!r; $("confirmBox").hidden=true; $("formErr").hidden=true;
   $("dlg").showModal();
 }
 $("addBtn").addEventListener("click",()=>openForm());
-document.addEventListener("click",e=>{const row=e.target.closest(".row"); if(row){const r=records.find(x=>x.id===row.dataset.id); if(r) openForm(r);}});
+document.addEventListener("click",e=>{const row=e.target.closest(".row"); if(row){const r=records.find(x=>String(x.id)===row.dataset.id); if(r) openForm(r);}});
 $("cancelBtn").addEventListener("click",()=>$("dlg").close());
 $("delBtn").addEventListener("click",()=>{$("confirmBox").hidden=false});
 $("cancelDel").addEventListener("click",()=>{$("confirmBox").hidden=true});
@@ -270,7 +297,7 @@ $("form").addEventListener("submit",async e=>{
   const dogs=editing?[$("fRosie").checked?"Rosie":$("fRoxy").checked?"Roxy":null].filter(Boolean):DOGS.filter(d=>$("f"+d).checked);
   if(!dogs.length){$("formErr").hidden=false;$("formErr").textContent="Pick at least one dog.";return}
   const base={item:$("fItem").value.trim(),date:$("fDate").value,status:$("fStatus").value,
-    vendor:$("fVendor").value.trim(),weight:$("fWeight").value.trim(),notes:$("fNotes").value.trim()};
+    vendor:$("fVendor").value.trim(),weight:$("fWeight").value.trim(),notes:$("fNotes").value.trim(),docs:curDocs.map(d=>d.id)};
   if(!base.item||!base.date){$("formErr").hidden=false;$("formErr").textContent="Add a name and a date.";return}
   const next=parseFloat($("fNext").value);
   $("saveBtn").disabled=true;
@@ -283,6 +310,52 @@ $("form").addEventListener("submit",async e=>{
     $("dlg").close(); await load();
   }catch(err){showErr(err)}
   finally{$("saveBtn").disabled=false}
+});
+// Files need the PIN header, so fetch each once and show it from a local blob URL.
+async function docUrl(id){
+  if(blobs.has(id)) return blobs.get(id);
+  const res=await fetch("/api/docs/"+encodeURIComponent(id),{headers:{"x-dogs-pin":pin}});
+  if(!res.ok) throw new Error("Couldn't load that file.");
+  const u=URL.createObjectURL(await res.blob()); blobs.set(id,u); return u;
+}
+function renderDocs(){
+  const list=$("docList"); list.textContent="";
+  curDocs.forEach(d=>{
+    const wrap=document.createElement("div"); wrap.className="doc";
+    const b=document.createElement("button"); b.type="button"; b.className="thumb"; b.title=d.label||"Paperwork";
+    if(d.type==="pdf"){b.textContent="PDF"}
+    else{const img=document.createElement("img"); img.alt=d.label||"Paperwork"; b.appendChild(img); docUrl(d.id).then(u=>{img.src=u}).catch(()=>{b.textContent="?"})}
+    b.addEventListener("click",()=>openViewer(d));
+    const cap=document.createElement("span"); cap.className="cap"; cap.textContent=d.label||"";
+    const rm=document.createElement("button"); rm.type="button"; rm.className="rm"; rm.textContent="Remove";
+    rm.addEventListener("click",()=>{curDocs=curDocs.filter(x=>x!==d); renderDocs(); $("docHint").textContent="Removed. Save to keep the change."});
+    wrap.append(b,cap,rm); list.appendChild(wrap);
+  });
+  $("docHint").textContent=curDocs.length?"":"No paperwork attached.";
+}
+async function openViewer(d){
+  $("vTitle").textContent=d.label||"Paperwork";
+  try{
+    const u=await docUrl(d.id);
+    $("vOpen").href=u;
+    if(d.type==="pdf"){$("vImg").hidden=true;window.open(u,"_blank","noopener");return}
+    $("vImg").hidden=false; $("vImg").src=u; $("vImg").alt=d.label||"Paperwork";
+    $("viewer").showModal();
+  }catch(e){$("docHint").textContent=e.message}
+}
+$("vClose").addEventListener("click",()=>$("viewer").close());
+$("fFile").addEventListener("change",async e=>{
+  const files=[...e.target.files]; e.target.value="";
+  for(const f of files){
+    $("docHint").textContent="Uploading "+f.name+"…";
+    try{
+      const label=f.name.replace(/\.[^.]+$/,"").slice(0,120);
+      const res=await fetch("/api/docs?label="+encodeURIComponent(label),{method:"POST",headers:{"content-type":f.type||"application/octet-stream","x-dogs-pin":pin},body:f});
+      const data=await res.json().catch(()=>({}));
+      if(!res.ok) throw new Error(data.error||"Couldn't upload that file.");
+      curDocs.push(data); renderDocs(); $("docHint").textContent="Attached. Save to keep it.";
+    }catch(err){$("docHint").textContent=err.message;return}
+  }
 });
 $("fRosie").addEventListener("change",()=>{if(editing&&$("fRosie").checked)$("fRoxy").checked=false});
 $("fRoxy").addEventListener("change",()=>{if(editing&&$("fRoxy").checked)$("fRosie").checked=false});
