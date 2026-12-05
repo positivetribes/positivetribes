@@ -26,7 +26,14 @@ if (limit > 500) fail('LIMIT 500 at most.');
 if (dry) { console.log('hub-read: ok'); process.exit(0); }
 
 const hubDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'hub');
-const out = execFileSync('npx', ['wrangler', '-c', 'wrangler.jsonc', 'd1', 'execute', 'hub-db', '--remote', '--json', '--command', sql],
-  { cwd: hubDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 20 * 1024 * 1024 });
+let out;
+try {
+  out = execFileSync('npx', ['wrangler', '-c', 'wrangler.jsonc', 'd1', 'execute', 'hub-db', '--remote', '--json', '--command', sql],
+    { cwd: hubDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 20 * 1024 * 1024 });
+} catch (e) {
+  let note = '';
+  try { const j = JSON.parse(e.stdout); note = (j.error?.notes || []).map((n) => n.text).join('; ') || j.error?.text || ''; } catch {}
+  fail(`query failed: ${note || (e.stderr || e.message).split('\n')[0]}`);
+}
 const parsed = JSON.parse(out);
 console.log(JSON.stringify(parsed.map((r) => r.results), null, 1));
