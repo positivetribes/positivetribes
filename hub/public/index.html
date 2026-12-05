@@ -2374,7 +2374,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   }
 
   function card(item, group, isPt) {
-    if (state.editing === item.id) return editor(item);
+    if (state.editing === item.id) return editor(item, state.editMode);
     const tiers = TIER_NAMES[item.kind];
     const position = open(group).indexOf(item);
     const phaseless = item.kind === 'problem' || item.kind === 'request';
@@ -2431,6 +2431,10 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         h('div', { class: 'actions' },
           movable && h('button', { class: 'btn ghost small', type: 'button', disabled: position <= 0, 'aria-label': 'Move up: ' + item.title, onclick: () => act(base() + '/items/' + item.id + '/move', moveBody('up')) }, 'Move up'),
           movable && h('button', { class: 'btn ghost small', type: 'button', disabled: position === open(group).length - 1, 'aria-label': 'Move down: ' + item.title, onclick: () => act(base() + '/items/' + item.id + '/move', moveBody('down')) }, 'Move down'),
+          // Answer opens only the answer box, so changing an open question's wording has its own button: Positive Tribes
+          // and whoever asked it (2026-12-05; JG's Glenn had overwritten question text from the answer form twice).
+          item.kind === 'question' && !item.done && !state.preview && (isPt || (item.added_by && item.added_by === viewer().name)) &&
+            h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.editing = item.id; state.editMode = 'question'; state.moreOpen = null; render(); } }, 'Edit question'),
           h('span', { class: 'spacer' }),
           isPt && !state.preview && h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.giving = item.id; render(); } }, 'Log donated time'),
           isPt && !state.preview && item.kind === 'change' && !(item.requirement_refs && item.requirement_refs.length) && (!item.estimate || item.estimate.status === 'withdrawn') && h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
@@ -2462,7 +2466,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       donatedBlock(item),
       h('div', { class: 'who' }, who, (item.kind === 'question' ? 'asked by ' : 'added by ') + (item.added_by || 'someone') + ', ' + date),
       h('div', { class: 'actions' },
-        h('button', { class: 'btn small', type: 'button', onclick: () => { state.editing = item.id; render(); } }, item.kind === 'question' && !item.done ? 'Answer' : isPt && item.kind === 'change' && !item.answer ? 'Reply' : 'Edit'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => { state.editing = item.id; state.editMode = item.kind === 'question' && !item.done ? 'answer' : 'all'; render(); } }, item.kind === 'question' && !item.done ? 'Answer' : isPt && item.kind === 'change' && !item.answer ? 'Reply' : 'Edit'),
         !declined && !locked && h('button', { class: 'btn ghost small', type: 'button', onclick: () => act(base() + '/items/' + item.id, patch({ done: !item.done })) }, item.done ? 'Reopen' : 'Mark ' + DONE_WORD[item.kind]),
         picker,
         isPt && item.kind === 'change' && !item.done && !item.estimate && !reqRefs(item).length && !item.proposal_state && state.estimating !== item.id && h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.estimating = item.id; render(); } }, 'Estimate')),
@@ -2482,7 +2486,11 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     return h('datalist', { id }, [...seen.values()].sort((x, y) => x.localeCompare(y)).map(n => h('option', { value: n })));
   }
 
-  function editor(item) {
+  // mode 'answer' (Answer on an open question): the question shows as text and only the answer side can change.
+  // mode 'question' (Edit question): only the wording, files and who answers; no answer or close box.
+  // mode 'all' (Edit, Reply): every field, as before.
+  function editor(item, mode = 'all') {
+    const answering = mode === 'answer', rewording = mode === 'question';
     const asks = item.kind === 'question' || item.kind === 'problem' || item.kind === 'request';
     // On a suggested change, only Positive Tribes writes the reply.
     const replies = item.kind === 'change' && viewer().role === 'pt';
@@ -2530,10 +2538,10 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       e.preventDefault(); state.editing = null;
       // Title and details go only when changed here, so an answer from a page loaded earlier never undoes someone else's edit.
       const c = { project_id: Number(list.value) };
-      if (title.value !== item.title) c.title = title.value;
-      if (details.value !== item.details) c.details = details.value;
-      if (asks) Object.assign(c, { owner: owner.value, answer: answer.value, done: done.checked });
-      if (asksBackable && asksBack.checked !== Boolean(item.asks_back)) c.asks_back = asksBack.checked && !done.checked;
+      if (!answering && title.value !== item.title) c.title = title.value;
+      if (!answering && details.value !== item.details) c.details = details.value;
+      if (asks) Object.assign(c, rewording ? { owner: owner.value } : { owner: owner.value, answer: answer.value, done: done.checked });
+      if (!rewording && asksBackable && asksBack.checked !== Boolean(item.asks_back)) c.asks_back = asksBack.checked && !done.checked;
       if (replies) c.answer = answer.value;
       if (taggable && Number(list.value) === item.project_id && String(item.release_id || '') !== shipsSel.value) c.release_id = shipsSel.value ? Number(shipsSel.value) : null;
       const used = draft, setStatus = used && statusPick.checked && STATUS_WORD[used.status] ? used.status : '';
@@ -2542,19 +2550,20 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       // Record what was actually saved next to Patch's draft, so we can see how often a draft goes out unedited.
       if (used) api('/admin/replies/' + used.id + '/sent', post({ reply: answer.value, status: setStatus })).catch(() => {});
     } },
-      h('div', {}, h('label', { for: 'e-title' }, 'Title'), title),
-      h('div', {}, h('label', { for: 'e-details' }, 'Details'), details),
+      answering ? h('div', {}, h('h3', {}, item.title), item.details && h('p', { class: 'muted', style: 'white-space:pre-line' }, item.details))
+        : [h('div', {}, h('label', { for: 'e-title' }, rewording ? 'Question' : 'Title'), title),
+          h('div', {}, h('label', { for: 'e-details' }, 'Details'), details)],
       itemShotsEditor(item),
       itemFilesEditor(item),
       asks && h('div', {}, h('label', { for: 'e-owner' }, item.kind === 'problem' ? 'Where did it happen?' : 'Who can answer?'), owner, item.kind === 'question' && ownerList('e-owner-list')),
-      (asks || replies) && h('div', {}, h('label', { for: 'e-answer' }, replies ? 'Our reply' : item.kind === 'problem' ? 'Fix' : 'Answer'), answer),
-      asksBackable && h('label', { for: 'e-asks-back', style: 'display:flex;gap:10px;align-items:center;font-weight:400' }, asksBack,
+      !rewording && (asks || replies) && h('div', {}, h('label', { for: 'e-answer' }, replies ? 'Our reply' : item.kind === 'problem' ? 'Fix' : 'Answer'), answer),
+      !rewording && asksBackable && h('label', { for: 'e-asks-back', style: 'display:flex;gap:10px;align-items:center;font-weight:400' }, asksBack,
         'This asks the client something back (keeps it waiting on them until they answer)'),
       canDraft && h('div', { class: 'stack' }, draftButton, suggestion),
-      state.projects.length > 1 && h('div', {}, h('label', { for: 'e-project' }, 'Project'), list),
+      !answering && state.projects.length > 1 && h('div', {}, h('label', { for: 'e-project' }, 'Project'), list),
       taggable && h('div', {}, h('label', { for: 'e-release' }, 'Ships in'), shipsSel, h('p', { class: 'muted' }, 'When this phase goes to testing, a Planned item becomes Ready to test; when it is signed off, the item is done.')),
-      asks && h('label', { for: 'e-done', style: 'display:flex;gap:10px;align-items:center;font-weight:400' }, done, 'This is ' + DONE_WORD[item.kind]),
-      h('div', { class: 'row' }, h('button', { class: 'btn', type: 'submit' }, 'Save'), h('button', { class: 'btn ghost', type: 'button', onclick: () => { state.editing = null; render(); } }, 'Cancel')));
+      !rewording && asks && h('label', { for: 'e-done', style: 'display:flex;gap:10px;align-items:center;font-weight:400' }, done, 'This is ' + DONE_WORD[item.kind]),
+      h('div', { class: 'row' }, h('button', { class: 'btn', type: 'submit' }, answering ? 'Save answer' : rewording ? 'Save question' : 'Save'), h('button', { class: 'btn ghost', type: 'button', onclick: () => { state.editing = null; render(); } }, 'Cancel')));
   }
 
   // ---- Ideas for the hub itself, from every client and Positive Tribes ----
