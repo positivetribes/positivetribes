@@ -18,8 +18,8 @@ Plan and progress (keep it current as phases land): https://claude.ai/artifact/Y
 |---|---|---|---|
 | security-reviewer | Opus | Read, Grep, Glob, Bash (read-only git) | Phase 1, live |
 | infra-auditor | Sonnet | Read, Grep, Glob | Phase 1, live |
-| dependency-watcher | Haiku | — | Phase 2 |
-| homeserver-checker | Haiku | — | Phase 2 |
+| dependency check | none (script) | `npm audit --omit=dev` in `run-weekly.sh` | Phase 2: a script, not an agent; the infra-auditor rates the results |
+| homeserver-checker | — | — | Dropped 2026-12-05: Kuma already watches ZFS, backups, disks, updates and temperatures |
 | incident-responder | Opus | — | Phase 3 |
 
 ## Using them
@@ -36,12 +36,18 @@ Plan and progress (keep it current as phases land): https://claude.ai/artifact/Y
 
 ## Home server (weekly runs, phase 2)
 
-`HomeServer/scripts/setup-agents-user.sh` (run `ssh -t homeserver 'sudo ~/setup-agents-user.sh'`) creates a locked `agents` user (no sudo, no docker), mounts the nightly Projects copy read-only at `/srv/agents/projects`, and installs Node and Claude Code. It adds no credentials. Phase 2 adds:
+`HomeServer/scripts/setup-agents-user.sh` (phase 1) creates a locked `agents` user (no sudo, no docker), mounts the nightly Projects copy read-only at `/srv/agents/projects`, and installs Node and Claude Code. `HomeServer/scripts/setup-agents-phase2.sh` (run `ssh -t homeserver 'sudo ~/setup-agents-phase2.sh'`; `--rotate` replaces the keys) adds:
 
-- a Claude Console API key in its own workspace ("Agents") with a low monthly limit, kept in `/home/agents/.config` (mode 600) and in Vaultwarden;
-- a read-only Cloudflare API token (Workers Scripts: Read, Account Settings: Read) for live-vs-config drift;
-- a systemd timer that runs `inventory.mjs`, then `claude -p` with the agents and `--allowedTools` limited to read-only, writing to `/srv/agents/out`;
-- High findings emailed to Eric; reports copied back into `findings/`.
+- the Claude API key (workspace `home-server-agents`, $5/month limit) and the Kuma push URL of "Agents: weekly review", both in `/home/agents/.config/agents/` (mode 600) and in Vaultwarden;
+- `agents-weekly.timer`: Sundays 04:30, runs `run-weekly.sh` from the read-only copy as `agents`, sandboxed by systemd (writes only to `/srv/agents/out` and its home).
+
+`run-weekly.sh` does: `inventory.mjs` → `npm audit` of production dependencies → the infra-auditor via `claude -p --bare` (Sonnet, tools Read/Grep/Glob only, `--max-budget-usd 2`) → `/srv/agents/out/findings/<date>-infra-auditor.md`. Kuma goes down (and emails Eric) on any High finding or a failed run; a missed week goes down after 8 days. Read the reports from the Mac: `ssh homeserver ls /srv/agents/out/findings`.
+
+Not yet: the read-only Cloudflare token (live-vs-config drift) and a weekly security-reviewer run; added once the infra run has a few clean weeks.
+
+## Deploy check (phase 2)
+
+`deploy-check.mjs` runs as the `predeploy` script of hub, backup and status (whoever deploys: Eric or a Claude session). No network or AI, about a second. It warns on secret-shaped strings in the Worker's files, tracked `.dev.vars`/`.env`, email addresses or phone numbers added since origin/main, uncommitted changes, and a HEAD that isn't on origin/main. It prints file:line and the kind of match, never the value. Warn-only until 2027-01-05; then set `DEPLOY_CHECK=block` in the predeploy line so secrets and personal data stop the deploy. To add it to another Worker: `"predeploy": "node <path>/kits/agents/deploy-check.mjs"`.
 
 ## Private files (git-ignored)
 
