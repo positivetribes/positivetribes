@@ -23,6 +23,11 @@ Plan and progress (keep it current as phases land): https://claude.ai/artifact/Y
 | incident-responder | Opus | — | Phase 3 |
 | proposal-checker | Sonnet | Read, Grep, Glob, Bash (read-only, to parse Doc JSON), Google Docs and Drive read | Live 2026-12-05. Checks a proposal or meeting outline against the proposal kits and standing rules before it's sent |
 | email-preflight | Haiku | Gmail read (draft, thread, message, search) | Live 2026-12-05. Last check on every email draft: new replies since it was started, re-asked questions, links, signature, client-facing wording |
+| salesforce-hygiene | Sonnet | Read, Grep, Glob, read-only Salesforce connector | Live 2026-12-05. Email Tasks on the wrong record, open deals with no dated next Task, overdue Tasks, duplicates, quiet contacts, Closed Won with no requirements file. Reports IDs; the main session fixes |
+| requirements-drift | Sonnet | Read, Grep, Glob, Bash (read-only; hub through `hub-read.mjs`) | Live 2026-12-05. One project's requirements file vs code, hub items, approved estimates, the hub copy, UAT scripts and dates. Run before a phase sign-off or invoice |
+| kit-scout | Sonnet | Read, Grep, Glob, Bash (read-only git), Claude Docs read | Live 2026-12-05. After a build ships: reusable pieces, other builds that have them, draft Build inventory rows, 3+ build product candidates |
+
+`hub-read.mjs` runs one SELECT (with a LIMIT of 500 or less) against `hub-db` and refuses anything else (`--dry` checks a statement without running it). It guards against mistakes; it isn't a security boundary, because the wrangler login behind it can write.
 
 ## Using them
 
