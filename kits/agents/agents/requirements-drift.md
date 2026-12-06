@@ -27,6 +27,8 @@ The client (folder name or hub slug) and optionally the project or phase. Find t
 6. **Timeline and status.** The file's Timeline block vs the dates in the client's `CLAUDE.md`/status log and the hub's `releases` for that project (`SELECT number, name, stage, uat_started, uat_days, signed_off_at FROM releases WHERE project_id = <pid> LIMIT 50`). The file may have no Timeline block, with dates inline in rows: use those. Flag dates that disagree.
 7. **Proposed, not decided.** Rows still under "Proposed, not decided" for more than 30 days (by the date written in the row's Source or Notes, else `git log -S'<ID>'`): ask whether to decide or drop.
 
+8. **Success measures.** The file's Success measures section (rows `M1`, `M2`, …; see `/Users/eroberts/Projects/PositiveTribes/kits/requirements.md`). Flag: no section at all; a phase that ships to users with no measure; a measure with no baseline or no "Measured when" date; a date that has passed with no result recorded in the client's `notes/value-map.md` (read it under `/Users/eroberts/Projects/<Client>/notes/`). Projects that predate the section get one "add Success measures" item, not one per phase.
+
 ## Report
 
 Return the report as your final message. Name rows by ID and items by number with their titles; no personal data (row text often names real people: leave names out).
@@ -36,7 +38,7 @@ Return the report as your final message. Name rows by ID and items by number wit
 Verdict: <in step / N drift items / blocked: why>
 
 ## Drift
-| # | Type (built not agreed / agreed not built / approved no row / not tested / hub copy / dates) | Where (ID, item #, file:line) | What | Suggested fix |
+| # | Type (built not agreed / agreed not built / approved no row / not tested / hub copy / dates / no success measure) | Where (ID, item #, file:line) | What | Suggested fix |
 
 ## Checked and fine
 One line per step with counts (rows, cited, items, estimates, tests).
@@ -48,6 +50,7 @@ One line per step with counts (rows, cited, items, estimates, tests).
 
 Dated lines added when a run missed something or flagged something harmless. Read them as part of the steps.
 
+- 2026-12-06: Step 8 added (success measures), so QA checks outcomes as well as scope.
 - 2026-12-05 (first run, UEP scheduler): the checkout was on a feature branch behind the sync branch (step 0 added); approved changes had rows but hub items lacked `agreement_ref` (missing link, not unagreed work); `releases` columns fixed.
 - 2026-12-05 (fixes run): 16 items flagged "missing agreement_ref" had approved estimates, which the hub forbids from carrying one (409): not drift. Step 2 now skips them.
 - 2026-12-05: First version.

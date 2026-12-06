@@ -19,6 +19,7 @@ One table per area. Columns: `ID | Requirement (in the client's words) | Source 
 - A section **Proposed, not decided** for asks nobody has accepted. They get no ID until the client decides, and are then priced as a change (hub estimate).
 - A section **Not included** so scope questions have a written answer.
 - A **Timeline** block with the agreed dates.
+- A **Success measures** section: the outcomes the client is paying for, copied from the client's `notes/value-map.md` (the CSVO sets them). Columns: `ID | Outcome | Metric | Baseline | Target | Measured when | Phase`. Use the prefix `M` (M1, M2). Every phase that ships to users has at least one row with a date to measure it, and the measurement becomes a dated Salesforce Task. Results go back into the value map, and the quarterly `/csvo account` review reads them. No personal data: counts, rates, hours and money only.
 
 ## Keeping it right
 When a client or Eric adds, changes or drops something, work through this list in the same task and tell Eric in one line what was updated:
