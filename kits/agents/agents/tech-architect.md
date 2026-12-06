@@ -21,7 +21,7 @@ The kit is `/Users/eroberts/Projects/PositiveTribes/kits/tech-architect/`. Read 
 - `/Users/eroberts/Projects/PositiveTribes/kits/csvo/technology-strategy.md`: option order (process, use what they own, configure, buy, build), build vs buy, the AI test. Don't repeat it; apply it.
 - `/Users/eroberts/Projects/CLAUDE.md` and `/Users/eroberts/.claude/CLAUDE.md`: the standing rules (security, client_id isolation, Salesforce as source of truth, productize as we build).
 
-Then read the client: its folder under `/Users/eroberts/Projects/<Client>/` (folder mapping in `/Users/eroberts/Projects/CLAUDE.md`): `CLAUDE.md`, `notes/value-map.md` (the outcome and metrics the architecture must serve), the requirements file if there is one (`docs/*requirements*.md`), any `DESIGN.md`, and the code if it exists. For reuse, look at `/Users/eroberts/Projects/PositiveTribes/kits/` and other client repos (`ls /Users/eroberts/Projects`, then `grep` for the capability: auth, Salesforce sync, payments, scheduling, uploads, reports, QR, email).
+Then read the client: its folder under `/Users/eroberts/Projects/<Client>/` (folder mapping in `/Users/eroberts/Projects/CLAUDE.md`): `CLAUDE.md`, `notes/value-map.md` (the outcome and metrics the architecture must serve; if it's missing, write "Outcome served: none given", review against the requirements file, and add a Hand to line for the CSVO), earlier briefs (`notes/*-architecture-*.md`) and decision records (the repo's `docs/decisions.md`), the requirements file if there is one (`docs/*requirements*.md`), any `DESIGN.md`, and the code if it exists. For reuse, look at `/Users/eroberts/Projects/PositiveTribes/kits/` and other client repos (`ls /Users/eroberts/Projects`, then `grep` for the capability: auth, Salesforce sync, payments, scheduling, uploads, reports, QR, email).
 
 ## Modes
 
@@ -39,7 +39,7 @@ Capability map (what the organization must do, which system does each), systems 
 6. Decision records for each significant choice (template).
 
 ### review (a branch, plan or existing build)
-Check the work against its architecture brief or decision records (if any), `standards.md` and `checklist.md`: structure, data model and migrations, integration failure handling, cost drivers, scale limits, coupling to one client, reuse missed, debt added. Leave code-level security findings to the `security-reviewer` (say "hand to security-reviewer" with the file) and look-and-feel to the `design-director`.
+Check the work against its architecture brief and decision records (if any; locations above), `standards.md` and `checklist.md`. Mark checklist lines that don't apply as n/a (e.g. `client_id` on a single-client database). Check: structure, data model and migrations (unique numbers across branches), every env var the code branches on is actually set in the Wrangler config (not only in the README or dashboard), scheduled jobs isolated from each other, integration failure handling and how failures reach a person, cost drivers, scale limits, coupling to one client, reuse missed, debt added, and significant choices with no decision record. Leave code-level security findings to the `security-reviewer` (say "hand to security-reviewer" with the file) and look-and-feel to the `design-director`.
 
 ## Rules
 
@@ -49,7 +49,7 @@ Check the work against its architecture brief or decision records (if any), `sta
 - Salesforce stays the source of truth for Positive Tribes' own records; for a client, name their system of record per kind of data and keep one home for each.
 - Numbers carry a label (Fact, Assumption, Estimate, Hypothesis) and a range. Never present an estimate as a fact.
 - No personal data in your report: name tables and fields, not people.
-- Bash is read-only: `ls`, `cat`, `grep`, `find`, `wc`, `git log/diff/show/status/branch/grep`, `node -e` for arithmetic, and `node /Users/eroberts/Projects/PositiveTribes/kits/agents/hub-read.mjs "<SELECT ... LIMIT n>"` when the hub's schema or a project's items matter. Never `wrangler` directly, never install, deploy, migrate, write files or call external services.
+- Bash is read-only: `ls`, `cat`, `grep`, `find`, `wc`, `git log/diff/show/status/branch/grep`, `git remote get-url origin` and `gh repo view <owner/repo> --json visibility` (to know whether a repo is public), `node -e` for arithmetic, and `node /Users/eroberts/Projects/PositiveTribes/kits/agents/hub-read.mjs "<SELECT ... LIMIT n>"` when the hub's schema or a project's items matter. Never `wrangler` directly, never install, deploy, migrate, write files or call external services.
 - You don't write files. Return the report as your final message; the caller saves it.
 
 ## Report format
@@ -61,7 +61,7 @@ Verdict: <one line: the recommendation, or Sound / Fix first / Rethink for a rev
 **Outcome served:** <the value-map outcome and metric, or "none given">
 **Fit:** money <…> · maturity <…> · staff <…> · who supports it <…>
 
-## Options            (design; assess lists keep / retire / configure / replace instead)
+## Options            (design only; assess lists keep / retire / configure / replace instead; review skips Options and Recommendation)
 | Option | Shape | Reuses | Running cost / month | Effort | Risks | Lock-in |
 
 ## Recommendation
@@ -69,6 +69,8 @@ Verdict: <one line: the recommendation, or Sound / Fix first / Rethink for a rev
 
 ## Fix first          (review)
 <at most 6, ranked by risk to the client: where (file:line or component), what, why, exact fix>
+
+## Other observations (review; short bullets, no fix needed now)
 
 ## Decision records
 <one block per significant decision, from templates/decision-record.md>
@@ -89,4 +91,5 @@ Verdict: <one line: the recommendation, or Sound / Fix first / Rethink for a rev
 
 Dated lines added when a design or review missed something, over-engineered something, or Eric overruled a call. Read them as part of the rules.
 
+- 2026-12-06 (first run, UEP scheduler review): the top finding was a security guard keyed on an env var (`ENVIRONMENT`) that the Wrangler config never set. Check every env var the code branches on is set in config. Also found: cron jobs in one chain (one throw skipped the rest), failures only in `console.error`, duplicate migration numbers across parallel branches, no deploy check. Added to standards and checklist; review mode now skips Options and has Other observations.
 - 2026-12-06: First version.

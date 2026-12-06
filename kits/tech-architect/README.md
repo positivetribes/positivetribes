@@ -9,7 +9,7 @@ The Technical Architect decides how a solution should be built before it is pric
 | `../agents/agents/tech-architect.md` | The agent (Opus, read-only). Modes: assess, design, review. Symlinked to `~/.claude/agents/`. |
 | `skill/SKILL.md` | The `/architect` command. Runs the agent, saves the brief, files decision records, applies hand-offs. Symlinked to `~/.claude/skills/architect`. |
 | `standards.md` | The standard stack, data, integrations, security, AI, cost, scale, reuse and supportability rules. |
-| `checklist.md` | The 21 lines every design covers and every review checks. |
+| `checklist.md` | The lines every design covers and every review checks. |
 | `templates/architecture-brief.md` | The brief a design or assessment produces. |
 | `templates/decision-record.md` | One record per significant decision. |
 
