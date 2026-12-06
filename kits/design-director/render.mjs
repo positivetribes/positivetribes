@@ -4,6 +4,7 @@
 //
 // Usage:
 //   node render.mjs <url> [--out <dir>] [--name <label>] [--widths 390,820,1440] [--schemes light,dark] [--wait 1200]
+//                   [--cookie-env NAME]   signed-in screens on a localhost dev server: NAME holds "cookie=value"
 //
 // Writes to <out> (default <kit>/reviews/<date>-<host>/, git-ignored):
 //   <name>-<width>-<scheme>-fold.png   first screen, what a visitor sees before scrolling
@@ -72,6 +73,18 @@ const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
 const { sessionId: s } = await send('Target.attachToTarget', { targetId, flatten: true });
 const S = (m, p) => send(m, p, s);
 await S('Page.enable'); await S('Runtime.enable'); await S('Log.enable');
+// Signed-in screens: --cookie-env NAME reads "name=value" from that environment variable (never from the command line,
+// so it doesn't show in ps or shell history) and sets it for the page's host. Local dev addresses only, so a real
+// session cookie can't be sent to a live site.
+const cookieEnv = opt('cookie-env');
+if (cookieEnv) {
+  const { hostname } = new URL(url);
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(hostname)) { console.error('--cookie-env works only with a localhost URL.'); process.exit(2); }
+  const raw = process.env[cookieEnv] || '';
+  const eq = raw.indexOf('=');
+  if (eq < 1) { console.error(`${cookieEnv} must hold name=value.`); process.exit(2); }
+  await S('Network.setCookie', { name: raw.slice(0, eq), value: raw.slice(eq + 1), url: new URL(url).origin });
+}
 const consoleErrors = [];
 listeners.push(m => {
   if (m.sessionId !== s) return;
