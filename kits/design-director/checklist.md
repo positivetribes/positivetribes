@@ -10,7 +10,7 @@ The audit JSON measures what eyes are bad at (contrast ratios, tap target sizes,
 - [ ] One focal point. The eye knows where to land first, then second.
 - [ ] It looks made for this audience and doesn't trip the "generic AI app" list in `principles.md`.
 - [ ] The brand voice comes through (type, color, words) without decoration doing the work.
-- [ ] Inner pages share the home page's system (container width, section pattern, buttons, footer, closing call to action). A polished home page over plain inner pages is common drift on small sites.
+- [ ] Inner pages share the home page's system (container width, section pattern, buttons, footer, closing call to action). A polished home page over plain inner pages is common drift on small sites. Compare each inner page's closing panel and hero with home's at desktop width.
 
 ## 2. Hierarchy and layout
 - [ ] Heading levels are clearly different sizes. There aren't 3+ sizes within a few pixels of each other.

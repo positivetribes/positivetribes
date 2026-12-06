@@ -38,10 +38,13 @@ for (const page of pages) {
   html = donations === 'on' ? html.replace(/<!--donations-->|<!--\/donations-->/g, '') : html.replace(/<!--donations-->[\s\S]*?<!--\/donations-->/g, '');
   // The reverse: <!--nodonations--> blocks show only while donations are not on.
   html = donations === 'on' ? html.replace(/<!--nodonations-->[\s\S]*?<!--\/nodonations-->/g, '') : html.replace(/<!--nodonations-->|<!--\/nodonations-->/g, '');
-  if (donations === 'on' && page !== 'donate.html') html = html.replace(/(<a href="\/volunteer\.html"[^>]*>Volunteer<\/a>)/, '$1<a href="/donate.html">Donate</a>');
+  // Donate is the fourth nav link, just before the Contact button (donate.html carries its own, marked current).
+  if (donations === 'on' && page !== 'donate.html') html = html.replace(/(<a class="nav-contact")/, '<a href="/donate.html">Donate</a>$1');
   if (donations === 'preview' && page === 'donate.html') html = html.replace('</head>', '<meta name="robots" content="noindex"></head>');
   await writeFile(`public/${page}`, html.replace('</head>', analytics + beacon + '</head>'));
 }
+// Shared design layer (site.css, site.js) and the home page's prototype screenshots.
+for (const file of ['site.css', 'site.js', 'project-uep.jpg', 'project-coyote.jpg', 'project-safe.jpg']) await copyFile(file, `public/${file}`);
 for (const screen of ['workouts', 'training-frequency', 'blood-pressure', 'medicine-tracker']) {
   await copyFile(`pulselift-${screen}.png`, `public/pulselift-${screen}.png`);
 }
