@@ -5,6 +5,19 @@
 :root{--bg:#f7f6ef;--paper:#f7f6ef;--surface:#fffdf8;--white:#fffdf8;--pale:#e9eddf;--ink:#243f36;--muted:#59665e;--line:#d9dfd4;--line-strong:#7d8a80;--rust:#a94c32;--danger:#9a3322;
   --text-xs:12px;--text-sm:14px;--text-md:16px;--text-lg:20px;--text-xl:26px;--text-2xl:36px}
 
+/* Shared site header for the inner pages and /2026/ (matches the homepage, so the nav doesn't shift between pages).
+   It lives only here: per-page copies drifted (the 2026 page never got one). Home keeps its own header styles. */
+body:is(.inner,.year){-webkit-font-smoothing:antialiased}
+:is(.inner,.year) .wrap{width:min(1180px,calc(100% - 96px))}
+:is(.inner,.year) header{min-height:104px;padding:0;gap:30px;flex-wrap:nowrap}
+:is(.inner,.year) .brand{gap:13px;font-size:20px;font-family:'Fraunces',Georgia,'Times New Roman',serif}
+:is(.inner,.year) .nav{display:flex;align-items:center;gap:26px;flex-wrap:nowrap;line-height:normal}
+:is(.inner,.year) .nav a{font-size:14px;text-decoration:none;color:var(--ink);padding:10px 0;white-space:nowrap;border-bottom:1px solid transparent}
+:is(.inner,.year) .nav a:hover,:is(.inner,.year) .nav a[aria-current]{border-bottom-color:var(--ink);text-decoration:none}
+:is(.inner,.year) .nav .nav-contact{border:1px solid var(--line);padding:12px 17px;border-radius:4px}
+@media(max-width:850px){:is(.inner,.year) .wrap{width:calc(100% - 52px)}:is(.inner,.year) .nav{gap:16px;flex-wrap:wrap;justify-content:flex-end}}
+@media(max-width:650px){:is(.inner,.year) .wrap{width:calc(100% - 36px)}:is(.inner,.year) header{min-height:82px;gap:10px;flex-wrap:wrap;padding:14px 0}:is(.inner,.year) .brand{font-size:20px;gap:9px}:is(.inner,.year) .brand-mark{width:32px;height:32px}:is(.inner,.year) .nav{width:100%;justify-content:space-between;gap:8px}:is(.inner,.year) .nav a{font-size:12px}:is(.inner,.year) .nav .nav-contact{padding:10px;font-size:12px}}
+
 /* Header: the logo never wraps; below 900px the links fold into a Menu sheet (added by site.js; without JS the old wrapping nav stays). */
 .brand{white-space:nowrap}
 .menu-toggle{display:none}

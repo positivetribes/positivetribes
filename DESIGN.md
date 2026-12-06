@@ -39,8 +39,11 @@ Static web pages, each with its own `<style>`, plus the shared `site.css` / `sit
 - **Text link CTA:** 44px min height; → for in-site links, ↗ only for external, no glyph on buttons that open the form.
 - **Header:** logo · Our projects · Care plans · About us · Donate (when donations are on) · Contact button. Below 900px: logo · Contact · Menu (sheet with 48px rows).
 - **Footer:** one line: org, EIN, email, Volunteer, Donate, Get help, Privacy, Client hub, 2026 in review.
-- **Inner-page section:** h2 in the left column (1fr), content right (2fr) at ≥900px; stacked below.
-- **Closing panel** (`.closing`): every main page ends with one, and one filled "Start a conversation" button.
+- **Inner-page section:** h2 in the left column (1fr), content right (2fr) at ≥900px; stacked below. A section must start with its `h2` to get the label column; kickers go only above the H1 or inside closing panels.
+- **Shared header CSS** lives once in `site.css`, scoped to `body.inner` and `body.year` (/2026/); home keeps its own header styles. Never copy it into a page.
+- **Form fields** (contact, volunteer, get help, donate): visible 14px/600 labels, 1px `--line-strong` borders (3:1 or better), 4px radius, full-width `.button`; Volunteer uses `.contact-page-form`.
+- **Give panel** (Donate, and the compact version on /2026/): `--surface`, 1px `--line`, 8px radius, max 560px. One time/Monthly segmented control (48px, `--ink` border, selected filled). Amount buttons $25/$100/$500/$1,000+, 4-up, 2×2 below 480px, 48px, `--line-strong`, selected 2px `--ink`. One "what it does" line, the gift amount field, a full-width `.button` "Give $N".
+- **Closing panel** (`.closing`): Home, Projects, Care and About end with one, and one filled "Start a conversation" button. Contact, Get help, Volunteer and Donate don't: their own form is the page's action. Privacy doesn't either.
 - **Project card:** a 16:10 prototype screenshot (never showing a partner's name the site keeps anonymous), label, title, text. No icons.
 - **Contact:** the form on `/contact.html` (and the home dialog; keep both option lists and the server allowlist in `contact-worker.mjs` the same). Every contact link goes to `/contact.html?reason=…`; one label, "Start a conversation".
 
@@ -54,6 +57,8 @@ Static web pages, each with its own `<style>`, plus the shared `site.css` / `sit
 | 2026-12-06 | ↗ means external only | Matches what readers expect |
 | 2026-12-06 | Proof over decoration: prototype screenshots, no card icons | Trust is the site's main job (Eric approved screenshots) |
 | 2026-12-06 | Nav: Our projects, Care plans, About us, Donate, Contact; Volunteer and Get help in the footer | Header fits one row; Donate stays visible for giving and Ad Grants (Eric) |
+| 2026-12-06 | One primary button style (`.button`, filled `--ink`); never a filled rust button | Rust marks emphasis words; one style per role |
+| 2026-12-06 | Shared header CSS only in `site.css` | Per-page copies drifted (the 2026 page never got one) |
 
 ## Review log
 
@@ -61,3 +66,4 @@ Static web pages, each with its own `<style>`, plus the shared `site.css` / `sit
 |---|---|---|---|
 | 2026-12-06 | home, projects, care, contact | Fix first | `kits/design-director/reviews/2026-12-06-positivetribes.org-review.md` |
 | 2026-12-06 | re-review after fixes | Fix first (closing panel bug), fixed the same day | `kits/design-director/reviews/2026-12-06-positivetribes.org-v2/` |
+| 2026-12-06 | about, donate, 2026, volunteer, get help, privacy (+ regression check of the first four) | Fix first; Ship after fixes the same day | `kits/design-director/reviews/2026-12-06-positivetribes.org-pages-review.md` |
