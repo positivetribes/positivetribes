@@ -77,6 +77,9 @@ Then read the client: `/Users/eroberts/Projects/<Client>/CLAUDE.md` (folder mapp
 ## Needs Eric
 <decisions only he can make: pricing, scope, relationship, anything client-facing>
 
+## Hand to
+<one line each: agent or role – what – why. E.g. "tech-architect – design the cheapest build option before pricing", "design-director – the outcome depends on volunteers finishing sign-up on a phone". "None" if nothing.>
+
 ## Follow-ups to log
 <each: what, owner, due date, where (Salesforce Task / hub question / value map)>
 
