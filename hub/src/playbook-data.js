@@ -2,6 +2,16 @@
 export const PLAYBOOK = {
   "commands": [
     {
+      "name": "csvo",
+      "args": "[discover|diagnose|case|challenge|account|brief] <client> [doc, plan or topic]",
+      "description": "Chief Strategy & Value Officer: strategy and value partner for any client engagement. Prep discovery, diagnose root causes, rank opportunities, build business cases with labelled numbers, red-team a proposal or plan, review an account's value delivered and next opportunities, or write an executive brief, always sized…"
+    },
+    {
+      "name": "design",
+      "args": "direction|spec|review [url, path or screen]",
+      "description": "Run the Design Director on any project: set a design direction and DESIGN.md before building UI, write a developer-ready spec, or review real rendered screens (phone/tablet/desktop, light/dark) and apply the fixes. Use when Eric says /design, \"review the design\", \"design this\", \"make it look professional\", or before m…"
+    },
+    {
       "name": "intro-package",
       "args": "<client>",
       "description": "Build and send a Positive Tribes intro packet (personal cover + one-pager + showcase cases, one PDF) for a new prospect. Use when Eric says /intro-package <client>, asks for an intro package or packet, or is about to send a first or follow-up email introducing Positive Tribes to a prospect."
@@ -34,6 +44,16 @@ export const PLAYBOOK = {
       "path": "kits/agents/"
     },
     {
+      "title": "Chief Strategy & Value Officer kit",
+      "summary": "A strategy partner for every client engagement: the csvo agent and the /csvo command help find the problem worth solving, put an honest number on its value, challenge weak plans (Eric's included) and turn recommendations into roadmaps clients can carry out. It judges whether the work is the right work and what it is w…",
+      "path": "kits/csvo/"
+    },
+    {
+      "title": "Design Director kit",
+      "summary": "A reusable design authority for every project: the design-director agent judges design and UX against written principles, using real rendered screens, and returns ranked fixes with exact values. Portable: no framework or stack assumptions; each project keeps its own DESIGN.md.",
+      "path": "kits/design-director/"
+    },
+    {
       "title": "Intro package kit: a ready-to-send packet for new prospects",
       "summary": "One PDF per prospect, so the one-pager is never forgotten again (it was missed in the Outdoor Lab email of 2026-11-15). First used for Mission:Wolf and Wildlife for All, 2026-11-15.",
       "path": "kits/intro-package/"
@@ -50,7 +70,7 @@ export const PLAYBOOK = {
     },
     {
       "title": "Gym check-in connector: Redpoint HQ (design, discovery stage)",
-      "summary": "Status: discovery as of 2026-12-02. No code, and no gym key held. First intended use is a client's session scheduler at a partner climbing gym. This doc is the start of a reusable kit for any client whose programs run at Redpoint gyms. Client-specific notes stay in that client's private project notes, not here.",
+      "summary": "Status: discovery as of 2026-12-03. Sandbox access held; no code, and no live gym key. First intended use is a client's session scheduler at a partner climbing gym. This doc is the start of a reusable kit for any client whose programs run at Redpoint gyms. Client-specific notes stay in that client's private project no…",
       "path": "kits/redpoint-connector.md"
     },
     {
