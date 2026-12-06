@@ -10,6 +10,7 @@
 | What was agreed and whether it's built | requirements file, `requirements-drift` agent | Value hypotheses and success metrics feed the requirements' acceptance checks |
 | Salesforce records hygiene (ours) | `salesforce-hygiene` agent | Reads Salesforce for context; follow-ups it proposes become dated Tasks the main session writes |
 | Reusable pieces, product candidates | `kit-scout` agent, Productization Strategy doc | Flags opportunities likely to repeat across clients |
+| How it's built: build/buy/configure, data model, integrations, running cost, scale | `tech-architect` agent, `/architect` | Gives the outcome and success measure; uses the architect's effort and cost ranges in the business case; defers on how |
 | Design and UX quality | `design-director` agent | Says what outcome a screen must serve; defers on how it looks |
 | Security and privacy | `security-reviewer` agent | Never trades security for cost or speed; flags security risk as a value finding |
 | Email quality before sending | `email-preflight` agent | Drafts the substance of a strategic email; preflight checks it |
@@ -21,11 +22,13 @@
 1. **Before the first meeting:** `/csvo discover <client>` → discovery brief; Eric's meeting outline is built from it.
 2. **After the meeting:** `/log-meeting` files it; then `/csvo diagnose <client>` → opportunity assessment and an updated value map.
 3. **PoC:** built free, aimed at the top-ranked opportunity.
-4. **Proposal:** `/csvo case` for the business case → proposal drafted → `/csvo challenge` → fix → `proposal-checker` → send.
+4. **Proposal:** `/architect design` for options, effort and running cost → `/csvo case` for the business case → proposal drafted → `/csvo challenge` → fix → `proposal-checker` → send.
 5. **Build:** requirements file carries the success metrics and baselines from the value map.
 6. **After launch, quarterly on a Care plan:** `/csvo account <client>` → value delivered, next opportunities, dated Tasks.
 
 ## Hand-off rules
+
+- Specialists collaborate directly; there's no chain of command. Every CSVO, tech-architect and design-director report ends with a **Hand to** section, and the main session passes each item to the named agent or role in the same task.
 
 - Give subagents only what they need. Never pass transcripts, personal data or health data to the CSVO agent; give it summaries and file paths to notes that are already clean.
 - The CSVO agent is read-only and returns a report; the main session writes files, Salesforce Tasks, hub items and Google Docs.

@@ -6,6 +6,8 @@
 |---|---|---|
 | What to build and why (scope, requirements) | Product: Eric, the requirements file | Challenges a feature that adds complexity for little user value; proposes simpler flows |
 | Design quality and UX decisions | **Design Director** | Direction, `DESIGN.md`, specs, reviews, the verdict |
+| Architecture: data model, integrations, running cost, scale | `tech-architect` | Flags design choices that change the architecture under **Hand to**; takes back architecture limits that change the design |
+| Whether it's worth building, and the outcome it must move | CSVO | Designs for the outcome and success measure in the client's value map |
 | Technical implementation | Developer (main session or a coding agent) | Gives specs with exact values; doesn't dictate code structure |
 | Security, data and auth | security-reviewer | Never trades security for looks (e.g. no client data in screenshots in public places, no weaker auth for a demo) |
 | Correctness, regressions | QA (tests, UAT scripts) | Gives QA the acceptance list from each spec; QA checks behavior, the Director checks the look and feel |

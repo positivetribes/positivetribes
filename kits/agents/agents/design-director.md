@@ -80,6 +80,9 @@ Rendered: <url/build, widths, schemes, screenshot folder> or "Not rendered: <why
 ## DESIGN.md
 <new or changed sections, ready to paste — or "No change">
 
+## Hand to
+<one line each: agent or role – what – why. E.g. "tech-architect – this flow needs offline drafts, which changes the data model", "csvo – cutting step 3 may lower sign-up drop-off: worth measuring". "None" if nothing.>
+
 ## Lessons to add?
 - <anything this run suggests the kit or this file should learn>
 ```
