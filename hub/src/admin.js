@@ -905,8 +905,9 @@ export async function handleAdmin(request, env, url, who) {
       const carePending = env.DB ? (await env.DB.prepare("SELECT COUNT(*) AS n FROM patch_decisions WHERE status = 'pending'").first()).n : 0;
       // A broken estimate query never hides Today.
       const estimates = env.DB ? await estimateLists(env.DB).catch(error => { console.error('admin_estimates_failed', error.message); return { waiting: [], toHandle: [], taskFailed: [] }; }) : { waiting: [], toHandle: [], taskFailed: [] };
-      // Donated by Positive Tribes this calendar year, per client, for funder reports.
-      const donated = env.DB ? await donatedTotals(env.DB, today.slice(0, 4) + '-01-01').catch(error => { console.error('admin_donated_failed', error.message); return []; }) : [];
+      // Donated by Positive Tribes this calendar year, per client, for funder reports. Dates are stored in UTC, so the
+      // year starts at Denver's midnight on Jan 1, which is 07:00 UTC (January is always MST).
+      const donated = env.DB ? await donatedTotals(env.DB, today.slice(0, 4) + '-01-01 07:00:00').catch(error => { console.error('admin_donated_failed', error.message); return []; }) : [];
       // Last week's website numbers (the Monday GA digest); a broken read never hides Today.
       const web = await latestWebDigest(db).catch(error => { console.error('admin_web_failed', error.message); return null; });
       // The Monday project digest (src/mapdigest.js): what changed on the Map since last week, plus drift. Never hides Today.
@@ -1039,7 +1040,7 @@ export async function handleAdmin(request, env, url, who) {
       if (!id && method === 'POST') {
         const values = await documentInput(hub, await body(request));
         const { meta } = await hub.prepare(`INSERT INTO documents (client_id, project_id, kind, title, url, note, status, visible, doc_date, position)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, date('now')), (SELECT COALESCE(MAX(position), 0) + 1 FROM documents))`).bind(...values).run();
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, ?), (SELECT COALESCE(MAX(position), 0) + 1 FROM documents))`).bind(...values, localDay(Date.now())).run();
         return json({ ok: true, id: meta.last_row_id }, 201);
       }
       if (id && (method === 'PUT' || method === 'DELETE')) {

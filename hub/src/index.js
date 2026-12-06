@@ -737,7 +737,7 @@ export default {
             `UPDATE releases SET stage = 'signed_off', signed_off_by = ?, signed_off_email = ?, signed_off_at = CURRENT_TIMESTAMP
              WHERE id = ? AND client_id = ? AND stage = 'uat'`
           ).bind(user.name || user.email, user.email, release.id, client.id),
-          ...next ? [db.prepare(`UPDATE releases SET stage = 'uat', uat_started = date('now') WHERE id = ? AND client_id = ?`).bind(next.id, client.id)] : [],
+          ...next ? [db.prepare(`UPDATE releases SET stage = 'uat', uat_started = ? WHERE id = ? AND client_id = ?`).bind(localDay(Date.now()), next.id, client.id)] : [],
           logEvent(db, client.id, 0, 'signed_off', { title: label, kind: 'release' }, next ? `${next.name || 'Phase ' + next.number} starts testing` : '', user)
         ]);
         // A reminder in Salesforce to send the acceptance invoice (src/phasetask.js). Never blocks the sign-off.
