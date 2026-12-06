@@ -1,0 +1,204 @@
+#!/usr/bin/env node
+// Design Director render script: screenshots + objective layout audit of one page.
+// No dependencies: drives the installed Google Chrome over the DevTools protocol (Node 22+ for global WebSocket).
+//
+// Usage:
+//   node render.mjs <url> [--out <dir>] [--name <label>] [--widths 390,820,1440] [--schemes light,dark] [--wait 1200]
+//
+// Writes to <out> (default <kit>/reviews/<date>-<host>/, git-ignored):
+//   <name>-<width>-<scheme>-fold.png   first screen, what a visitor sees before scrolling
+//   <name>-<width>-<scheme>-full.png   whole page (capped at 9000px tall): for overall rhythm only
+//   <name>-<width>-<scheme>-tileN.png  the full page in readable slices (1000px tall desktop, 1400 phone): read these for detail
+//   <name>-audit.json                  measurements per width: fonts, sizes, colors, overflow, small tap targets,
+//                                      low-contrast text, images without alt, heading outline, meta/social tags,
+//                                      every action and its target, console errors (blocked analytics split out)
+//   Dark shots are skipped when the page has no dark styles (audit.darkSkipped says so).
+//
+// Safety: http(s) URLs only; a throwaway Chrome profile (no cookies, no sign-ins); nothing is sent anywhere
+// except the page load itself. Pages behind Cloudflare Access need a local dev URL instead.
+
+import { spawn } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const args = process.argv.slice(2);
+const url = args.find(a => !a.startsWith('--') && !args[args.indexOf(a) - 1]?.startsWith('--'));
+const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
+if (!url || !/^https?:\/\//i.test(url)) {
+  console.error('Usage: node render.mjs <http(s) url> [--out dir] [--name label] [--widths 390,820,1440] [--schemes light,dark]');
+  process.exit(2);
+}
+const today = new Date().toISOString().slice(0, 10);
+const host = new URL(url).hostname.replace(/[^a-z0-9.-]/gi, '');
+// Default: the kit's git-ignored reviews/ folder (screens can show client data; this repo is public).
+const out = resolve(opt('out', join(dirname(fileURLToPath(import.meta.url)), 'reviews', `${today}-${host}`)));
+const name = (opt('name', new URL(url).pathname.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'home')).slice(0, 60);
+const widths = opt('widths', '390,820,1440').split(',').map(Number).filter(n => n >= 200 && n <= 3840);
+const schemes = opt('schemes', 'light,dark').split(',').filter(s => s === 'light' || s === 'dark');
+const wait = Math.min(Number(opt('wait', 1200)) || 1200, 15000);
+const heights = { 390: 844, 820: 1180, 1440: 900 };
+mkdirSync(out, { recursive: true });
+
+const CHROME = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium']
+  .find(p => existsSync(p));
+if (!CHROME) { console.error('Google Chrome not found.'); process.exit(1); }
+
+const profile = mkdtempSync(join(tmpdir(), 'dd-chrome-'));
+const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+  '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', 'about:blank'],
+  { stdio: ['ignore', 'ignore', 'pipe'] });
+
+const wsUrl = await new Promise((res, rej) => {
+  let buf = '';
+  const t = setTimeout(() => rej(new Error('Chrome did not start')), 15000);
+  chrome.stderr.on('data', d => { buf += d; const m = buf.match(/ws:\/\/[^\s]+/); if (m) { clearTimeout(t); res(m[0]); } });
+});
+
+const ws = new WebSocket(wsUrl);
+await new Promise(r => ws.addEventListener('open', r, { once: true }));
+let seq = 0; const pending = new Map(); const listeners = [];
+ws.addEventListener('message', e => {
+  const m = JSON.parse(e.data);
+  if (m.id && pending.has(m.id)) { const { res, rej } = pending.get(m.id); pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result); }
+  else listeners.forEach(f => f(m));
+});
+const send = (method, params = {}, sessionId) => new Promise((res, rej) => {
+  const id = ++seq; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params, sessionId }));
+});
+
+const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+const { sessionId: s } = await send('Target.attachToTarget', { targetId, flatten: true });
+const S = (m, p) => send(m, p, s);
+await S('Page.enable'); await S('Runtime.enable'); await S('Log.enable');
+const consoleErrors = [];
+listeners.push(m => {
+  if (m.sessionId !== s) return;
+  if (m.method === 'Runtime.exceptionThrown') consoleErrors.push(m.params.exceptionDetails?.exception?.description?.split('\n')[0] || 'exception');
+  if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') { const e = m.params.entry; const line = `${e.source}: ${e.text}${e.url ? ' (' + e.url.split('?')[0] + ')' : ''}`.slice(0, 240); if (!consoleErrors.includes(line)) consoleErrors.push(line); }
+});
+const loaded = () => new Promise(r => { const f = m => { if (m.sessionId === s && m.method === 'Page.loadEventFired') { listeners.splice(listeners.indexOf(f), 1); r(); } }; listeners.push(f); setTimeout(r, 20000); });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const shot = async (file, full) => {
+  const p = { format: 'png' };
+  if (full) {
+    const { cssContentSize: c } = await S('Page.getLayoutMetrics');
+    p.captureBeyondViewport = true;
+    p.clip = { x: 0, y: 0, width: Math.ceil(c.width), height: Math.min(Math.ceil(c.height), 9000), scale: 1 };
+  }
+  const { data } = await S('Page.captureScreenshot', p);
+  writeFileSync(join(out, file), Buffer.from(data, 'base64'));
+  return file;
+};
+// Readable slices of the full page (a 1440x5000 image gets scaled down until text is unreadable).
+const tiles = async (base, w) => {
+  const { cssContentSize: c } = await S('Page.getLayoutMetrics');
+  const th = w >= 800 ? 1000 : 1400, total = Math.min(Math.ceil(c.height), 9000), made = [];
+  for (let y = 0, i = 1; y < total && i <= 9; y += th, i++) {
+    const { data } = await S('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y, width: w, height: Math.min(th, total - y), scale: 1 } });
+    const f = `${base}-tile${i}.png`; writeFileSync(join(out, f), Buffer.from(data, 'base64')); made.push(f);
+  }
+  return made;
+};
+const ANALYTICS = /googletagmanager\.com|google-analytics\.com|cloudflareinsights\.com|plausible\.io|clarity\.ms|segment\.(io|com)|posthog/i;
+
+// Runs in the page: objective measurements a designer would otherwise eyeball.
+const AUDIT = `(() => {
+  const vis = el => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0; };
+  const parse = c => { const m = c.match(/rgba?\\(([^)]+)\\)/); if (!m) return null; const [r,g,b,a=1] = m[1].split(/[ ,\\/]+/).filter(Boolean).map(Number); return {r,g,b,a}; };
+  const lum = ({r,g,b}) => { const f = v => { v/=255; return v <= .03928 ? v/12.92 : ((v+.055)/1.055)**2.4; }; return .2126*f(r)+.7152*f(g)+.0722*f(b); };
+  const bgOf = el => { for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c.a > .9) return c; if (getComputedStyle(e).backgroundImage !== 'none') return null; } return {r:255,g:255,b:255,a:1}; };
+  const texts = [...document.querySelectorAll('body *')].filter(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim().length > 1) && vis(el));
+  const count = (arr) => Object.entries(arr.reduce((m,k) => (m[k]=(m[k]||0)+1, m), {})).sort((a,b) => b[1]-a[1]);
+  const lowContrast = [];
+  for (const el of texts) {
+    const cs = getComputedStyle(el), fg = parse(cs.color), bg = bgOf(el); if (!fg || !bg) continue;
+    const L1 = lum(fg), L2 = lum(bg), ratio = (Math.max(L1,L2)+.05)/(Math.min(L1,L2)+.05);
+    const size = parseFloat(cs.fontSize), bold = +cs.fontWeight >= 700, large = size >= 24 || (bold && size >= 18.66);
+    if (ratio < (large ? 3 : 4.5)) lowContrast.push({ text: el.textContent.trim().slice(0,50), ratio: +ratio.toFixed(2), size, color: cs.color, bg: \`rgb(\${bg.r},\${bg.g},\${bg.b})\` });
+  }
+  const interactive = [...document.querySelectorAll('a[href],button,input,select,textarea,[role=button],[tabindex]:not([tabindex="-1"])')].filter(vis);
+  // Inline links inside running text are exempt (WCAG 2.5.8). Others: under 24px fails unless a 24px circle around it is clear
+  // of other targets (approximated by centre distance >= 24); under 44px is a touch advisory (Apple HIG).
+  const boxes = interactive.map(el => ({ el, r: el.getBoundingClientRect() }));
+  const centre = r => [r.left + r.width / 2, r.top + r.height / 2];
+  const inlineLink = el => el.tagName === 'A' && /^(P|LI|TD|DD|SPAN|EM|STRONG|LABEL)$/.test(el.parentElement?.tagName) && (el.parentElement.textContent.trim().length > el.textContent.trim().length + 20);
+  const smallTargets = boxes.filter(({el,r}) => (r.width < 44 || r.height < 44) && !inlineLink(el)).map(({el,r}) => {
+    const [cx, cy] = centre(r);
+    const nearest = Math.round(Math.min(Infinity, ...boxes.filter(b => b.el !== el && !b.el.contains(el) && !el.contains(b.el)).map(b => { const [x, y] = centre(b.r); return Math.hypot(x - cx, y - cy); })));
+    const under24 = r.width < 24 || r.height < 24;
+    return { text: (el.textContent || el.getAttribute('aria-label') || el.tagName).trim().replace(/\\s+/g,' ').slice(0,40), w: Math.round(r.width), h: Math.round(r.height), nearestTargetPx: nearest,
+      severity: under24 ? (nearest < 24 ? 'wcag-fail' : 'under-24-but-spaced') : 'touch-advisory-under-44' };
+  }).sort((a,b) => ['wcag-fail','under-24-but-spaced','touch-advisory-under-44'].indexOf(a.severity) - ['wcag-fail','under-24-but-spaced','touch-advisory-under-44'].indexOf(b.severity));
+  const wide = [...document.querySelectorAll('body *')].filter(el => vis(el) && el.getBoundingClientRect().right > innerWidth + 1).slice(0,10)
+    .map(el => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\\s+/)[0] : ''));
+  return {
+    title: document.title, lang: document.documentElement.lang || null,
+    viewportMeta: document.querySelector('meta[name=viewport]')?.content || null,
+    pageHeight: document.documentElement.scrollHeight,
+    horizontalOverflow: document.documentElement.scrollWidth > innerWidth + 1 ? { scrollWidth: document.documentElement.scrollWidth, elements: wide } : null,
+    fontFamilies: count(texts.map(el => getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'').trim())).slice(0,8),
+    fontSizes: count(texts.map(el => getComputedStyle(el).fontSize)).slice(0,15),
+    fontWeights: count(texts.map(el => getComputedStyle(el).fontWeight)),
+    textColors: count(texts.map(el => getComputedStyle(el).color)).slice(0,12),
+    headings: [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(vis).map(h => h.tagName + ' ' + h.textContent.trim().replace(/\\s+/g,' ').slice(0,70)),
+    lowContrast: lowContrast.slice(0,20), lowContrastCount: lowContrast.length,
+    smallTapTargets: smallTargets.slice(0,20),
+    smallTapTargetCounts: smallTargets.reduce((m,t) => (m[t.severity] = (m[t.severity]||0) + 1, m), {}),
+    meta: {
+      description: document.querySelector('meta[name=description]')?.content?.slice(0,160) || null,
+      ogImage: document.querySelector('meta[property="og:image"]')?.content || null,
+      ogTitle: document.querySelector('meta[property="og:title"]')?.content || null,
+      themeColor: document.querySelector('meta[name=theme-color]')?.content || null,
+      colorSchemeMeta: document.querySelector('meta[name=color-scheme]')?.content || null,
+      favicon: document.querySelector('link[rel~=icon]')?.getAttribute('href') || null,
+      appleTouchIcon: document.querySelector('link[rel=apple-touch-icon]')?.getAttribute('href') || null,
+      manifest: document.querySelector('link[rel=manifest]')?.getAttribute('href') || null,
+    },
+    // Every distinct action on the page and where it goes: for checking the journey (is the main conversion reachable, consistent labels).
+    actions: (() => { const seen = new Set(), list = [];
+      for (const el of interactive) { if (!el.matches('a[href],button,[role=button]')) continue;
+        const text = (el.textContent || el.getAttribute('aria-label') || '').trim().replace(/\\s+/g,' ').slice(0,50); if (!text) continue;
+        const href = el.tagName === 'A' ? el.getAttribute('href') : (el.getAttribute('data-href') || el.getAttribute('aria-controls') || el.getAttribute('onclick')?.slice(0,40) || 'button');
+        const key = text + '|' + href; if (seen.has(key)) continue; seen.add(key);
+        list.push({ text, href, kind: el.tagName === 'A' ? (/^https?:/.test(href) && !href.includes(location.host) ? 'external' : 'link') : 'button', inNav: !!el.closest('nav,header'), inFooter: !!el.closest('footer') }); }
+      return list.slice(0,60); })(),
+    imagesWithoutAlt: [...document.images].filter(i => !i.hasAttribute('alt')).map(i => i.currentSrc.split('/').pop().slice(0,60)).slice(0,10),
+    unlabeledControls: [...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(i => !i.labels?.length && !i.getAttribute('aria-label') && !i.getAttribute('aria-labelledby')).length,
+    respectsReducedMotion: [...document.styleSheets].some(ss => { try { return [...ss.cssRules].some(r => r.conditionText?.includes('prefers-reduced-motion')); } catch { return false; } }),
+    supportsDarkScheme: [...document.styleSheets].some(ss => { try { return [...ss.cssRules].some(r => r.conditionText?.includes('prefers-color-scheme')); } catch { return false; } }) || !!document.querySelector('meta[name=color-scheme]'),
+  };
+})()`;
+
+const audit = { url, date: today, widths: {}, consoleErrors: [], blockedAnalytics: [] };
+const files = [];
+try {
+  for (const w of widths) {
+    const h = heights[w] || 900, mobile = w < 600;
+    await S('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
+    await S('Emulation.setTouchEmulationEnabled', { enabled: mobile });
+    for (const scheme of schemes) {
+      await S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      const l = loaded(); await S('Page.navigate', { url }); await l; await sleep(wait);
+      // Scroll through once so lazy images and scroll-triggered reveals render, then back to the top.
+      await S('Runtime.evaluate', { expression: 'new Promise(async r => { document.documentElement.style.scrollBehavior = "auto"; for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight) { scrollTo(0, y); await new Promise(t => setTimeout(t, 120)); } scrollTo(0, 0); setTimeout(r, 300); })', awaitPromise: true });
+      files.push(await shot(`${name}-${w}-${scheme}-fold.png`, false));
+      files.push(await shot(`${name}-${w}-${scheme}-full.png`, true));
+      if (scheme === schemes[0]) {
+        files.push(...await tiles(`${name}-${w}-${scheme}`, w));
+        const { result } = await S('Runtime.evaluate', { expression: AUDIT, returnByValue: true });
+        audit.widths[w] = result.value;
+        // A light-only page renders the same in dark: skip those shots instead of doubling the files.
+        if (!result.value.supportsDarkScheme && schemes.includes('dark')) { audit.darkSkipped = 'page has no prefers-color-scheme styles or color-scheme meta'; break; }
+      }
+    }
+  }
+  for (const e of consoleErrors) (ANALYTICS.test(e) && /ERR_|blocked|refused/i.test(e) ? audit.blockedAnalytics : audit.consoleErrors).push(e);
+  writeFileSync(join(out, `${name}-audit.json`), JSON.stringify(audit, null, 2));
+  console.log(`Saved to ${out}\n` + [...files, `${name}-audit.json`].map(f => '  ' + f).join('\n'));
+} catch (e) {
+  console.error('Render failed:', e.message); process.exitCode = 1;
+} finally {
+  ws.close(); chrome.kill(); await sleep(300); rmSync(profile, { recursive: true, force: true });
+}
