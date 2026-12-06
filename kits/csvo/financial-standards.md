@@ -56,6 +56,9 @@ Add: gross margin impact, customer lifetime value and acquisition cost when reve
 
 - Using estimated tool costs when the client could have sent the invoices. Ask early, before the proposal.
 - Counting the full price of a tool as saved when only part of it is replaced, or when its contract runs another year.
+- Starting every saving in "year 1". Each saving starts at that tool's renewal or notice date after the replacement is live; if launch could slip past a renewal, show the case both ways.
+- Crediting the work with a saving that would happen anyway (a program ending, a tool the client was already dropping). Compare against "do nothing" and count only the difference.
+- Quoting the most favorable build price from a range in the headline case. Use the likely price and show the range.
 - Counting freed hours as cash.
 - Leaving out the client's own staff time and the cost of running two systems during the switch.
 - A savings total that differs between the summary, the table and the email. One source of numbers; every document reads from it.

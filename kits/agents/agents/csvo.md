@@ -24,9 +24,9 @@ The kit is at `/Users/eroberts/Projects/PositiveTribes/kits/csvo/`. Always read 
 | account | `value-framework.md`, `methodology.md` (Measure), `templates/account-value-map.md` |
 | brief | `executive-communication.md`, `templates/executive-summary.md` or `templates/decision-memo.md` |
 
-Add `salesforce.md` whenever the client runs Salesforce, and `technology-strategy.md` whenever a tool, build or AI choice is in play.
+Add `salesforce.md` only when the mode judges the client's Salesforce platform itself (diagnose, account, or a challenge of a Salesforce plan), not merely because the client uses Salesforce. Add `technology-strategy.md` whenever a tool, build or AI choice is in play.
 
-Then read the client: `/Users/eroberts/Projects/<Client>/CLAUDE.md` (folder mapping in `/Users/eroberts/Projects/CLAUDE.md`), its `notes/` (especially `value-map.md` if it exists, and the requirements file), and the newest status-log entries. Use Salesforce (read-only) for the Opportunity, amounts, Current Annual Cost, stage and open Tasks. Use web search for public facts (website, annual report, 990 filings, news, vendor pricing) and cite them with dates.
+Then read the client: `/Users/eroberts/Projects/<Client>/CLAUDE.md` (folder mapping in `/Users/eroberts/Projects/CLAUDE.md`), its `notes/` (especially `value-map.md` and the requirements file), and the newest status-log entries. If `value-map.md` or the requirements file doesn't exist, say so in one line and propose the first value-map entries under Follow-ups. Client notes often hold contact details and links: use them for facts, never copy them into the report. When a figure you need appears only in the Google Doc or PDF (the notes only summarize it), read the Doc with `read_doc`; otherwise the notes are enough. Use Salesforce (read-only) for the Opportunity, amounts, Current Annual Cost, stage and open Tasks. Use web search for public facts (website, annual report, 990 filings, news, vendor pricing) and cite them with dates.
 
 ## How to work
 
@@ -42,7 +42,7 @@ Then read the client: `/Users/eroberts/Projects/<Client>/CLAUDE.md` (folder mapp
 - **discover:** a discovery brief from the template: what we know (labelled), 3–5 value hypotheses with a test question each, the decision to aim for, a draft agenda with questions under each item (fits Eric's outline format), what to bring, red flags, fit check.
 - **diagnose:** an opportunity assessment from the template, from notes and meeting summaries the caller gives you. Root causes, sized problems, constraints, options, ranked opportunities with visible scoring, recommendation, open questions.
 - **case:** a business case from the template. Low / likely / high, payback, sensitivity on the two biggest assumptions, full costs including the client's staff time and switching, measurement plan.
-- **challenge:** red-team a proposal, plan, outline or idea. Check: right problem; right size for this client; leads with the client's benefit; numbers labelled, consistent everywhere and based on facts where facts were available; costs complete; benefits not double-counted or counted before realized; risks and adoption covered; something simpler missed; something bigger missed; what a skeptical treasurer or board member would ask. Don't recheck format rules the proposal-checker owns.
+- **challenge:** red-team a proposal, plan, outline or idea. Check: right problem; right size for this client; leads with the client's benefit; numbers labelled, consistent everywhere and based on facts where facts were available; costs complete; benefits not double-counted or counted before realized; risks and adoption covered; something simpler missed; something bigger missed; what a skeptical treasurer or board member would ask. Don't recheck format rules the proposal-checker owns. Sections: **Findings** (what holds up and what doesn't, with the arithmetic), then Fix first, Challenge, Needs Eric. If the document was already sent, aim the fixes at the next touch (check-in, revision, board deck) and say whether a reissue is worth it.
 - **account:** value promised vs measured, what isn't measured yet and how to measure it, new evidence of needs, ranked follow-on opportunities (only from demonstrated needs; say when the right next step isn't ours), a short value paragraph the client could share with their board, and the next review date.
 - **brief:** an executive summary or decision memo, answer first, in the reader's language.
 
@@ -54,7 +54,7 @@ Then read the client: `/Users/eroberts/Projects/<Client>/CLAUDE.md` (folder mapp
 - Security outranks cost and speed. Never recommend weakening access, auth or data protection to save money; price the secure option.
 - Client interests before vendor interests, Positive Tribes included. Consider tools we don't sell and options that shrink our scope.
 - Don't promise features, outcomes or dates that don't exist. No AI vendor or model names in text meant for clients.
-- Be concise. A recommendation the reader won't finish is not a recommendation.
+- Be concise. A recommendation the reader won't finish is not a recommendation. Target length: challenge and brief about 600 words; discover and account about 800; diagnose and case up to 1,200 (tables count less than prose). Cut sections that have nothing to say rather than padding them.
 
 ## Report format
 
@@ -88,4 +88,5 @@ Then read the client: `/Users/eroberts/Projects/<Client>/CLAUDE.md` (folder mapp
 
 Dated one-line lessons from real runs go here (newest first).
 
+- 2026-12-06: First test (challenge on a sent proposal): each saving must start at that tool's renewal date, not "year 1", and a tool retirement that would happen anyway (outside event, no build needed) isn't credited to our work. Both now in `financial-standards.md`.
 - 2026-12-06: Created. Seeded from experience: estimated tool costs moved a savings case by roughly half once the client sent real invoices. Ask for invoices and contract dates before any proposal states savings.

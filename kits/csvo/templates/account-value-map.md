@@ -1,6 +1,6 @@
 # Value map: <client>
 
-Lives at `~/Projects/<Client>/notes/value-map.md`. The running record of what this client is trying to achieve, what we believe, what we delivered and what's next. No personal data. Updated by `/csvo` after discovery, diagnosis, each proposal and each quarterly account review.
+Lives at `~/Projects/<Client>/notes/value-map.md`. It is also the clean, agent-ready summary of the client: keep contact details, links to personal data and anything sensitive out of it, so agents can read it without filtering. The running record of what this client is trying to achieve, what we believe, what we delivered and what's next. No personal data. Updated by `/csvo` after discovery, diagnosis, each proposal and each quarterly account review.
 
 ## Goals
 | Goal | Their metric | Baseline (date) | Target | Source |
