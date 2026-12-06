@@ -733,22 +733,29 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
   // Donated: everything Positive Tribes has given, per client, for funder reports and each client's in-kind letter.
   // A year filter, totals, a list per client (each line opens the card in the client's hub) and a CSV per client.
   let donYear = String(new Date().getFullYear());
+  // Gift times are stored in UTC ("2026-12-06 01:30:00"); show and count them on Denver's calendar, or evening gifts land on tomorrow.
+  const mtDay = at => {
+    const s = String(at || '');
+    if (!s || /^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const t = Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(s) ? s : s.replace(' ', 'T') + 'Z');
+    return Number.isNaN(t) ? s.slice(0, 10) : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
+  };
   function renderDonated(box, data) {
-    const all = data.rows || [];
-    const years = [...new Set(all.map(r => String(r.at).slice(0, 4)).filter(Boolean))].sort().reverse();
+    const all = (data.rows || []).map(r => ({ ...r, day: mtDay(r.at) }));
+    const years = [...new Set(all.map(r => r.day.slice(0, 4)).filter(Boolean))].sort().reverse();
     if (donYear !== 'all' && !years.includes(donYear)) donYear = years[0] || 'all';
-    const rows = donYear === 'all' ? all : all.filter(r => String(r.at).startsWith(donYear));
+    const rows = donYear === 'all' ? all : all.filter(r => r.day.startsWith(donYear));
     const sum = list => ({ minutes: list.reduce((n, r) => n + r.minutes, 0), cents: list.reduce((n, r) => n + r.value_cents, 0) });
     const hrs = m => { const x = m / 60; return (Number.isInteger(x) ? x : x.toFixed(1)) + ' h'; };
     const usd = c => '$' + (c / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
-    const day = at => at ? new Date(String(at).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-US', donYear === 'all' ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' }) : '';
+    const day = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-US', donYear === 'all' ? { month: 'short', day: 'numeric', year: 'numeric' } : { month: 'short', day: 'numeric' }) : '';
     const what = r => r.source === 'change' ? 'Donated change' : (r.note || 'Donated time');
     const groups = [...rows.reduce((m, r) => m.set(r.slug, [...m.get(r.slug) || [], r]), new Map())]
       .map(([slug, list]) => ({ slug, client: list[0].client, list, ...sum(list) })).sort((a, b) => b.cents - a.cents);
     const t = sum(rows);
     const label = donYear === 'all' ? 'all time' : donYear;
     const chip = (key, text) => `<button type="button" data-year="${esc(key)}" aria-pressed="${key === donYear}">${esc(text)}</button>`;
-    const line = r => `<li><span class="given-date">${esc(day(r.at))}</span>
+    const line = r => `<li><span class="given-date">${esc(day(r.day))}</span>
       <span class="given-what"><a href="#/${esc(r.slug)}/backlog/${esc(r.item_id)}">#${esc(r.item_id)} ${esc(r.title)}</a><span class="meta">${esc(r.project || 'General')} · ${esc(what(r))}</span></span>
       <span class="given-value">${esc(hrs(r.minutes))} · ${esc(usd(r.value_cents))}</span></li>`;
     const group = g => `<section class="panel" style="margin-top:16px"><div class="given-head">
@@ -771,7 +778,7 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
       const g = groups.find(x => x.slug === c.dataset.csv);
       const cell = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
       const csv = [['Date', 'Project', 'Item', 'Title', 'Kind', 'Note', 'Hours', 'Value (USD)'],
-        ...g.list.map(r => [String(r.at).slice(0, 10), r.project || 'General', '#' + r.item_id, r.title, r.source === 'change' ? 'Donated change' : 'Donated time', r.note || '', (r.minutes / 60).toFixed(2), (r.value_cents / 100).toFixed(2)])]
+        ...g.list.map(r => [r.day,r.project || 'General', '#' + r.item_id, r.title, r.source === 'change' ? 'Donated change' : 'Donated time', r.note || '', (r.minutes / 60).toFixed(2), (r.value_cents / 100).toFixed(2)])]
         .map(row => row.map(cell).join(',')).join('\r\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));

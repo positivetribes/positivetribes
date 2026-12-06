@@ -1767,7 +1767,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     if (!open) return line;
     rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
     const list = h('ul', { class: 'given-list', id: 'given-list' }, rows.map(r => h('li', {},
-      h('span', { class: 'given-date' }, r.at ? shortDate(String(r.at).slice(0, 10)) : ''),
+      h('span', { class: 'given-date' }, r.at ? shortDate(mtDay(r.at)) : ''),
       h('span', { class: 'given-what' },
         h('a', { href: '#/' + state.slug + '/backlog/' + r.item.id }, '#' + (r.item.legacy_id || r.item.id) + ' ' + r.item.title),
         h('span', { class: 'meta' }, (several ? pname(r.item.project_id) + ' · ' : '') + r.what)),
@@ -1965,6 +1965,13 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   const phaseName = r => r.name || 'Phase ' + r.number;
   const longDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
   const shortDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  // A stored UTC time ("2026-12-06 01:30:00") as Denver's calendar day, so evening entries don't show as tomorrow.
+  const mtDay = at => {
+    const s = String(at || '');
+    if (!s || /^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const t = Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(s) ? s : s.replace(' ', 'T') + 'Z');
+    return Number.isNaN(t) ? s.slice(0, 10) : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
+  };
   // Days from today to iso: calendar days, or for business-day windows the weekdays still to come (weekends skipped).
   function daysUntil(iso, business) {
     const now = new Date();
