@@ -167,7 +167,7 @@ const AUDIT = `(() => {
     imagesWithoutAlt: [...document.images].filter(i => !i.hasAttribute('alt')).map(i => i.currentSrc.split('/').pop().slice(0,60)).slice(0,10),
     unlabeledControls: [...document.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(i => !i.labels?.length && !i.getAttribute('aria-label') && !i.getAttribute('aria-labelledby')).length,
     respectsReducedMotion: [...document.styleSheets].some(ss => { try { return [...ss.cssRules].some(r => r.conditionText?.includes('prefers-reduced-motion')); } catch { return false; } }),
-    supportsDarkScheme: [...document.styleSheets].some(ss => { try { return [...ss.cssRules].some(r => r.conditionText?.includes('prefers-color-scheme')); } catch { return false; } }) || !!document.querySelector('meta[name=color-scheme]'),
+    supportsDarkScheme: [...document.styleSheets].some(ss => { try { return [...ss.cssRules].some(r => r.conditionText?.includes('prefers-color-scheme')); } catch { return false; } }) || /dark/.test(document.querySelector('meta[name=color-scheme]')?.content || ''),
   };
 })()`;
 
