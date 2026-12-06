@@ -39,6 +39,7 @@ Prefer, in order: the platform's native connector, a scheduled sync, an event-dr
 - Every non-secret env var the code branches on (`ENVIRONMENT`, `APP_URL`, feature flags) is set in the Wrangler config for each environment. A deploy replaces vars set in the dashboard, so a dashboard-only var silently disappears.
 - A security guard must fail closed: if it depends on a var, an unset var means the safe behavior (e.g. treat unknown as production), never the permissive one.
 - Logging stubs for email or SMS (used before a provider is set up) run only in previews, never log codes or message bodies in production, and production refuses to start that flow without a provider.
+- Provider error text (Twilio, Resend and similar) can repeat the recipient's number or address: in production, log and store only the status and error code.
 
 ## Security
 
