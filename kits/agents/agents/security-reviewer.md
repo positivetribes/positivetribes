@@ -51,5 +51,6 @@ Anything this run taught that the checklist above should say (Eric decides).
 
 Dated lines added when a review missed something or flagged something harmless. Read them as part of the checklist.
 
+- 2026-12-06 (UEP scheduler PR #1): error text from outside services (Twilio, Resend) can repeat the recipient's phone number or address. Any `console.error(error.message)` or stored status on a send path counts as logging personal data; in production keep only the status and error code.
 - 2026-12-03: First version.
 - 2026-12-03 (first run, hub): added the content-length pre-check (item 8), frame protection (item 9), per-folder `.dev.vars` ignore check (item 5) and personal data in public-repo fixtures and notes (item 6). Big Workers don't fit one run: end with Covered / Sampled / Not reviewed, and start the next run of the same Worker from "Not reviewed" in the latest `findings/*-security-reviewer-<worker>.md`.
