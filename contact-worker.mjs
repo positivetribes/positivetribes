@@ -12,7 +12,7 @@ const isAdminPath = pathname => {
 };
 
 // Why someone filled out the contact form. Only these values are accepted; anything else counts as general.
-const REASONS = { general: 'General question or idea', project: 'A nonprofit project idea', pulselift: 'PulseLift tester request', volunteer: 'Volunteering', climbpartners: 'Climb Partners invite request' };
+const REASONS = { general: 'General question or idea', project: 'A nonprofit project idea', pulselift: 'PulseLift tester request', volunteer: 'Volunteering', climbpartners: 'Climb Partners invite request', care: 'Care plan question' };
 // Reasons whose Leads also join a campaign (found by name, so keep these names in Salesforce).
 const CAMPAIGNS = { pulselift: 'PulseLift Testers', volunteer: 'Volunteers' };
 // Volunteer page help choices; must match the Volunteer_Role__c picklist on Campaign Member.

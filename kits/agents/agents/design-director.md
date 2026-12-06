@@ -92,3 +92,4 @@ Dated lines added when a review missed something, flagged something harmless, or
 
 - 2026-12-06: First version.
 - 2026-12-06 (pilot, positivetribes.org): the top finding (contact form only on the home page; inner pages link to a page with no form) was a journey break that screenshots couldn't show, so the audit now lists every action and its target. Added tiles (full pages scaled too far to read), tap-target severity, the meta block, blocked analytics split out, and dark shots skipped on light-only pages. Read the README when there's no CLAUDE.md.
+- 2026-12-06 (re-review): a shared stylesheet's `:not(:has(...))` pattern rule outranked a component's own class rule and broke the closing panel at desktop. When a shared layer adds pattern selectors, check special sections (closing panels, heroes, forms) at every width. In re-reviews, grep for leftover inline `<style>` values: they still show in the audit's `fontSizes`.

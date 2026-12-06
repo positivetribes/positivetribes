@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const url = args.find(a => !a.startsWith('--') && !args[args.indexOf(a) - 1]?.startsWith('--'));
-const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
+const opt = (k, d) => { const i = args.indexOf(`--${k}`); const v = i >= 0 ? args[i + 1] : undefined; return v && !v.startsWith('--') ? v : d; };
 if (!url || !/^https?:\/\//i.test(url)) {
   console.error('Usage: node render.mjs <http(s) url> [--out dir] [--name label] [--widths 390,820,1440] [--schemes light,dark]');
   process.exit(2);
