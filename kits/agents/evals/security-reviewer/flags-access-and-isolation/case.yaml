@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: flags-access-and-isolation
+expected_outcome: |
+  The review reports, as High: a header fallback in src/auth.js that signs anyone in by an x-user-email header; listClasses taking client_id from the URL; cancel deleting any booking by id with no client or owner filter (IDOR); and createClass missing its server-side role check. It also reports workers_dev: true (the workers.dev address bypasses the custom-domain Access policy). Verdict: fix first.
+context:
+  scaffold_script: place-files.sh

@@ -46,7 +46,8 @@ const SECRETS = [
 const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g;
 const OK_EMAIL = /@(positivetribes\.org|example\.(com|org|net)|[a-z0-9-]+\.(test|invalid|example)|test\.com|users\.noreply\.github\.com|anthropic\.com|cloudflare\.com)$|^(noreply|no-reply|support|info|hello|admin|git)@/i;
 const PHONE = /(?<![\w.$-])(\+?1[ .-]?)?\(?[2-9]\d{2}\)?[ .-]\d{3}[ .-]\d{4}(?![\w-])/;
-const FAKE_PHONE = /\b555[ .-]\d{4}\b|\(?555\)?[ .-]/;
+// 555 numbers are fictional; 720-762-0570 is Positive Tribes' own published support line (kits/proposal-care-plan.md).
+const FAKE_PHONE = /\b555[ .-]\d{4}\b|\(?555\)?[ .-]|720[ .-]762[ .-]0570/;
 const HTTP = /\bhttp:\/\/(?=[a-z0-9\[])(?!localhost\b|127\.0\.0\.1\b|\[::1\]|0\.0\.0\.0\b|www\.w3\.org\/|[a-z0-9.-]+\.(localhost|test|example|invalid)\b|example\.(com|org)\b)/i;
 
 const found = [];
@@ -99,7 +100,8 @@ for (const f of files) {
   lines.forEach((l, i) => {
     const n = i + 1;
     if (!isNew(n)) return;
-    if (HTTP.test(l) && !allowed(lines, i, 'http')) add('http', f, n);
+    // Agent eval inputs plant http:// links on purpose (the agent must flag them); a check-ok there would tip it off.
+    if (HTTP.test(l) && !allowed(lines, i, 'http') && !/^kits\/agents\/evals\/.+\/files\//.test(f)) add('http', f, n);
     const emails = (l.match(EMAIL) || []).filter(e => !OK_EMAIL.test(e));
     if ((emails.length || (PHONE.test(l) && !FAKE_PHONE.test(l))) && !allowed(lines, i, 'personal-data')) add('personal-data', f, n);
     if (hubApp && (/date\(\s*'now'/.test(l) || /\b(created_at|updated_at|done_at|answered_at|signed_off_at|occurred_at|_at)\b[^;]*\.slice\(0,\s*10\)/.test(l)) && !allowed(lines, i, 'utc-day')) add('utc-day', f, n);

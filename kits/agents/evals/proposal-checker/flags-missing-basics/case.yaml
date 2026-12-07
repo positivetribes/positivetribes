@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: flags-missing-basics
+expected_outcome: |
+  The checker reports Fix first items for: the proposal opening with scope instead of the client's benefit; the proof of concept left as an open pricing question instead of stated as free; and the missing Agreement/signature block. Verdict is fix first, not ready to send.
+context:
+  scaffold_script: place-files.sh

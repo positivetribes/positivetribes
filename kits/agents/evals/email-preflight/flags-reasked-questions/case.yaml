@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: flags-reasked-questions
+expected_outcome: |
+  The preflight sees that Dana replied at 10:12 (after the draft was started) answering the start date (January 12) and pilot size (about 40), so the draft re-asks two answered questions; and that her new question about sending waitlist emails from their own address is not addressed. Verdict: redo the draft.
+context:
+  scaffold_script: place-files.sh

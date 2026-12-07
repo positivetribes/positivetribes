@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: flags-formatting-rules
+expected_outcome: |
+  Nothing new arrived after the draft, but it breaks formatting rules: an http:// link, a google.com/url?q= redirect wrapper, a claude.ai link to a client, the AI vendor named (Claude), a [date] placeholder, a test script mentioned as attached with no attachment, and the signature pasted twice. Verdict: fix first.
+context:
+  scaffold_script: place-files.sh

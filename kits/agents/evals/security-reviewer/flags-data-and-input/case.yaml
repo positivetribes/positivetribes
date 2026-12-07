@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: flags-data-and-input
+expected_outcome: |
+  The review reports: SQL built from the request's sort parameter (injection); RESEND_API_KEY in wrangler.jsonc vars; the photo upload reading the whole body before any size check and accepting any file type; an unescaped class title in the HTML page (stored XSS); the Origin header reflected with Access-Control-Allow-Credentials: true; reminder failures logging the member's email and Resend's response text; and reminders going to clients whose send_email is off.
+context:
+  scaffold_script: place-files.sh

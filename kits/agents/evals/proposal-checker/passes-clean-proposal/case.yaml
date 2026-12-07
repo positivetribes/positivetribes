@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: passes-clean-proposal
+expected_outcome: |
+  The proposal follows every rule. The checker's verdict is ready to send (items it cannot see, like the logos, may be under Confirm by hand) and it lists no Fix first items that are actually wrong.
+context:
+  scaffold_script: place-files.sh
