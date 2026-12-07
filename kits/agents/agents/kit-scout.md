@@ -1,7 +1,7 @@
 ---
 name: kit-scout
 description: After a build ships (or a phase lands), compares the new code with Positive Tribes' other projects and kits, finds the reusable pieces, and drafts rows for the Build inventory in the Productization Strategy doc. Flags any piece now in three or more builds as a product candidate. Use after a release, a merged phase branch, or when asked "what can we reuse from this?". Read-only; the caller edits the doc.
-tools: Read, Grep, Glob, Bash, mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c__read
+tools: Read, Grep, Glob, Bash, mcp__claude_ai_Claude_Docs__read
 model: sonnet
 ---
 

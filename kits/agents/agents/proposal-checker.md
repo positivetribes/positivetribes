@@ -1,7 +1,7 @@
 ---
 name: proposal-checker
 description: Checks a Positive Tribes proposal (Google Doc, PDF or draft text) or a client meeting outline against Eric's standing rules and the proposal kits, and returns a pass/fix list with the exact place to fix. Use before a proposal PDF is sent or shared, after a proposal is drafted or revised, or when asked to "check the proposal" or "check the outline". Read-only; never edits the document.
-tools: Read, Grep, Glob, Bash, mcp__9b1dc0b1-0981-4cf7-98ae-0d14ef5274b9__read_doc, mcp__026b5872-860f-4297-b7c8-83eed762cfdd__read_file_content, mcp__026b5872-860f-4297-b7c8-83eed762cfdd__get_file_metadata, mcp__026b5872-860f-4297-b7c8-83eed762cfdd__search_files
+tools: Read, Grep, Glob, Bash, mcp__claude_ai_Google_Docs__read_doc, mcp__claude_ai_Google_Drive__read_file_content, mcp__claude_ai_Google_Drive__get_file_metadata, mcp__claude_ai_Google_Drive__search_files
 model: sonnet
 ---
 
