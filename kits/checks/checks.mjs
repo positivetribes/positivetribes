@@ -44,7 +44,7 @@ const SECRETS = [
   /\b\w*(secret|token|password|passwd|api_?key)\w*["']?\s*[:=]\s*["'][A-Za-z0-9+/_=-]{24,}["']/i,
 ];
 const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g;
-const OK_EMAIL = /@(positivetribes\.org|example\.(com|org|net)|[a-z0-9-]+\.(test|invalid|example)|test\.com|users\.noreply\.github\.com|anthropic\.com|cloudflare\.com)$|^(noreply|no-reply|support|info|hello|admin|git)@/i;
+const OK_EMAIL = /@(positivetribes\.org|example\.(com|org|net)|[a-z0-9-]+\.(test|invalid|example)|test\.com|users\.noreply\.github\.com|anthropic\.com|cloudflare\.com)$|^(noreply|no-reply|git)@/i; // role addresses (info@, support@) only at the domains above: at a client's domain they name the client
 const PHONE = /(?<![\w.$-])(\+?1[ .-]?)?\(?[2-9]\d{2}\)?[ .-]\d{3}[ .-]\d{4}(?![\w-])/;
 // 555 numbers are fictional; 720-762-0570 is Positive Tribes' own published support line (kits/proposal-care-plan.md).
 const FAKE_PHONE = /\b555[ .-]\d{4}\b|\(?555\)?[ .-]|720[ .-]762[ .-]0570/;

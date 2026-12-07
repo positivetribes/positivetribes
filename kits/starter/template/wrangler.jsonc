@@ -1,0 +1,35 @@
+{
+  // __APP__ for __CLIENT__: one Worker, one D1 database, behind Cloudflare Access. See CLAUDE.md.
+  "name": "__APP__",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-27",
+  "workers_dev": false, // the workers.dev address is not behind Access
+  "preview_urls": false, // nor are preview addresses
+  "routes": [{ "pattern": "__DOMAIN__", "custom_domain": true }],
+  "observability": { "enabled": true },
+  "vars": {
+    "ENVIRONMENT": "production",
+    "ACCESS_TEAM_DOMAIN": "positivetribes.cloudflareaccess.com",
+    "ACCESS_AUD": "set-after-creating-the-access-app",
+    "MAIL_FROM": "noreply@positivetribes.org"
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "__APP__-db", "database_id": "set-after-wrangler-d1-create", "migrations_dir": "migrations" }],
+  "triggers": { "crons": [] },
+  "env": {
+    // A test copy with its own database, its own Access app and no crons. Never point it at production data.
+    "staging": {
+      "name": "__APP__-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "staging-__DOMAIN__", "custom_domain": true }],
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "ACCESS_TEAM_DOMAIN": "positivetribes.cloudflareaccess.com",
+        "ACCESS_AUD": "set-after-creating-the-staging-access-app",
+        "MAIL_FROM": "noreply@positivetribes.org"
+      },
+      "d1_databases": [{ "binding": "DB", "database_name": "__APP__-staging-db", "database_id": "set-after-wrangler-d1-create-staging", "migrations_dir": "migrations" }],
+      "triggers": { "crons": [] }
+    }
+  }
+}
