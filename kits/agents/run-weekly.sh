@@ -56,26 +56,52 @@ deps="$OUT/deps-$DAY.md"
 
 # 3. infra-auditor. The agent file is the system prompt (frontmatter stripped); --bare skips hooks, plugins and
 #    CLAUDE.md discovery, so the run sees only what is passed here.
-prompt_file=$(mktemp); trap 'rm -f "$prompt_file"' EXIT
+prompt_file=$(mktemp); out_json=$(mktemp); trap 'rm -f "$prompt_file" "$out_json"' EXIT
 awk 'BEGIN{n=0} /^---$/ && n<2 {n++; next} n>=2' "$KIT/agents/infra-auditor.md" > "$prompt_file"
 report="$FIND/$DAY-infra-auditor.md"
+
+# The auditor can't list folders in this sandbox, so pick its inputs here and pass exact paths.
+# Previous weekly report: the newest one in OUT/findings from before today.
+prev=$(ls -1 "$FIND"/*-infra-auditor.md 2>/dev/null | grep -v "/$DAY-infra-auditor.md$" | tail -n 1)
+# Decided baseline: the newest *-infra-auditor*.md in the kit's findings that `agents` can read. Reports copied
+# from OUT keep its 640 mode and are unreadable here; say so instead of silently using an older one.
+baseline=""; skipped=""
+for f in $(ls -1r "$KIT"/findings/*-infra-auditor*.md 2>/dev/null); do
+  if [[ -r "$f" ]]; then baseline=$f; break; fi
+  skipped+=" $(basename "$f")"
+done
+[[ -n "$skipped" ]] && log "WARNING: baseline not readable by $(id -un) (chmod 644 on the Mac):$skipped"
+inputs="Your previous weekly report: ${prev:-none yet}.
+The decided baseline with Eric's statuses: ${baseline:-none readable}."
+[[ -n "$skipped" ]] && inputs+="
+Newer baseline files exist but are not readable here:$skipped. Say so at the top of the report."
+
 ANTHROPIC_API_KEY=$(cat "$CONF/anthropic-key") "$CLAUDE" -p --bare \
-  --model sonnet --max-budget-usd "$BUDGET" \
+  --model sonnet --max-budget-usd "$BUDGET" --output-format json \
   --tools "Read,Grep,Glob" --allowedTools "Read,Grep,Glob" \
   --add-dir "$OUT" \
   --append-system-prompt "$(cat "$prompt_file")" \
   "Weekly run on the home server, $DAY. The Projects folder is $PROJECTS (a read-only copy of Eric's Mac, at most a day old).
-Inputs that live elsewhere here: this week's inventory is $OUT/infra-inventory.md and $OUT/inventory.json (its changes list: $OUT/inventory-changes.txt); production npm audit results: $deps (rate a critical or high in a live Worker that handles client data as High only if the package runs in the Worker, not in a build script); your previous weekly reports: $FIND; the decided baseline and Eric's statuses: $KIT/findings/ (newest *-infra-auditor.md).
+Inputs that live elsewhere here: this week's inventory is $OUT/infra-inventory.md and $OUT/inventory.json (its changes list: $OUT/inventory-changes.txt); production npm audit results: $deps (rate a critical or high in a live Worker that handles client data as High only if the package runs in the Worker, not in a build script).
+$inputs
+Read these exact paths; don't try to list the findings folders.
 Follow your checklist and return only the report." \
-  < /dev/null > "$report.tmp" 2>> "$LOG" || fail "claude exited $? (see $LOG)"
+  < /dev/null > "$out_json" 2>> "$LOG" || fail "claude exited $? (see $LOG)"
+# The JSON result carries the report text and what the run cost.
+cost=$(node -e 'const fs=require("fs");const r=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));
+if(r.is_error||!r.result){console.error("claude result: "+(r.subtype||"error"));process.exit(1)}
+fs.writeFileSync(process.argv[2],r.result.trim()+"\n");console.log(Number(r.total_cost_usd||0).toFixed(2))' \
+  "$out_json" "$report.tmp" 2>> "$LOG") || fail "no report in claude output (see $LOG)"
 [[ -s "$report.tmp" ]] || fail "empty report"
 mv "$report.tmp" "$report"
 
-# 4. Alert only on High.
-high=$(grep -cE '^\|[[:space:]]*\**High\**[[:space:]]*\|' "$report" || true)
+# 4. Alert only on High. Severity is the first column, or the second when the report numbers its rows.
+sev() { grep -cE "^\|([^|]*\|)?[[:space:]]*\**$1\**[[:space:]]*\|" "$report" || true; }
+high=$(sev High); medium=$(sev Medium)
+note=""; [[ -n "$skipped" ]] && note=", baseline unreadable"
 if (( high > 0 )); then
   push down "Agents weekly: $high High finding(s). Report: $report"
 else
-  push up "ok: no High ($(grep -cE '^\|[[:space:]]*Medium' "$report" || true) Medium)"
+  push up "ok: no High ($medium Medium, \$$cost$note)"
 fi
-log "done: $report ($high High)"
+log "done: $report ($high High, $medium Medium, cost \$$cost$note)"
