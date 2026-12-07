@@ -2,6 +2,11 @@
 export const PLAYBOOK = {
   "commands": [
     {
+      "name": "architect",
+      "args": "[assess|design|review] <client> [build, branch or path]",
+      "description": "Technical Architect: decide how a build should be made before it is priced or started (build, buy or configure; data model; integrations; security shape; running cost; scale; reuse), assess a client's current systems, or review a branch or build against its architecture. Use when Eric says /architect, \"how should we b…"
+    },
+    {
       "name": "csvo",
       "args": "[discover|diagnose|case|challenge|account|brief] <client> [doc, plan or topic]",
       "description": "Chief Strategy & Value Officer: strategy and value partner for any client engagement. Prep discovery, diagnose root causes, rank opportunities, build business cases with labelled numbers, red-team a proposal or plan, review an account's value delivered and next opportunities, or write an executive brief, always sized…"
@@ -30,6 +35,11 @@ export const PLAYBOOK = {
       "name": "log-sent",
       "args": "<client>",
       "description": "Log an email Eric just sent to a client or prospect. Checks the Task Gmail logged in Salesforce is on the right record and moves it if not, closes the Task the email completes, adds a dated follow-up, records attachments in the hub and Drive, and updates the client's notes. Use when Eric says /log-sent, \"sent\", \"email…"
+    },
+    {
+      "name": "verify",
+      "args": "[app] [what to check: a hub item, a report, a screenshot, or the current change]",
+      "description": "Verify an app change or a bug report by running the app for real, not by reading code. Starts the app locally on fake data, signs in as test people, opens every screen in the app's feature map and reports page errors, failed API calls and wrong or leaked text; then reproduces the specific report or checks the specific…"
     },
     {
       "name": "wrapup",
@@ -82,6 +92,16 @@ export const PLAYBOOK = {
       "title": "Showcase kit: \"what have you built?\" in 5 minutes",
       "summary": "When a prospect asks to see work for other nonprofits, send a PDF made from one source page instead of writing it from scratch. First used for WHES, 2026-11-12 (Kathy Goss asked on the call).",
       "path": "kits/showcase/"
+    },
+    {
+      "title": "Technical Architect kit",
+      "summary": "The Technical Architect decides how a solution should be built before it is priced or started: build, buy or configure; the data model and systems of record; integrations; security shape; running cost; scale; and what to reuse. It is one of the four specialists in the Positive Tribes practice. The CSVO is the entry po…",
+      "path": "kits/tech-architect/"
+    },
+    {
+      "title": "Verify kit",
+      "summary": "Lets an agent check its own work by running the app for real: start it locally on fake data, sign in as test people, open every screen and click through the change, instead of reading the code and guessing. Eric stops being the person who finds out whether a change works. Idea from Lauren Tan's talk on trusting coding…",
+      "path": "kits/verify/"
     }
   ]
 };

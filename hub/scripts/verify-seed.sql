@@ -1,0 +1,53 @@
+-- Fake data for local verification runs (scripts/verify.mjs). Never applied to hub-db or any remote database:
+-- verify.mjs only runs it with --local against its own folder in .wrangler/verify. This repo is public, so every
+-- name, email and word here is made up (example.org addresses only). Store values the way the app writes them
+-- (uat_started is a plain YYYY-MM-DD day, not a date-time), or screens fail for reasons real data never has.
+INSERT INTO clients (id, slug, name, accent, status) VALUES
+  (901, 'demo', 'Demo Climbing Co', '#2f6f8f', 'active'),
+  (902, 'sample', 'Sample Food Bank', '#7a5c2e', 'active');
+
+INSERT INTO users (email, name, role, client_id) VALUES
+  ('pt@example.org', 'Pat Tribe', 'pt', NULL),
+  ('dana@example.org', 'Dana Director', 'ed', 901),
+  ('sam@example.org', 'Sam Staff', 'staff', 901),
+  ('robin@example.org', 'Robin Lead', 'ed', 902);
+
+INSERT INTO projects (id, client_id, slug, name, phase, position) VALUES
+  (911, 901, 'scheduler', 'Scheduler', 'uat', 0),
+  (912, 901, 'donors', 'Donor Sync', 'discovery', 1),
+  (921, 902, 'pantry', 'Pantry App', 'build', 0);
+
+INSERT INTO releases (id, client_id, project_id, number, name, summary, stage, uat_started, uat_days, signed_off_by, signed_off_email, signed_off_at) VALUES
+  (931, 901, 911, 1, 'Phase 1', 'Booking and calendar', 'signed_off', NULL, 30, 'Dana Director', 'dana@example.org', '2026-10-01 18:00:00'),
+  (932, 901, 911, 2, 'Phase 2', 'Waitlist and reminders', 'uat', date('now', '-3 days'), 14, '', '', NULL),
+  (933, 901, 911, 3, 'Phase 3', 'Reports', 'planned', NULL, 30, '', '', NULL),
+  (941, 902, 921, 1, 'Phase 1', 'Intake form', 'building', NULL, 30, '', '', NULL);
+
+INSERT INTO items (id, client_id, project_id, kind, title, details, owner, answer, tier, phase, position, done, due_date, added_by) VALUES
+  (951, 901, 911, 'question', 'Which gyms go first in the rollout?', 'We need the order for the pilot.', 'Dana', '', 'must', 'full', 1, 0, date('now', '+5 days'), 'Pat Tribe'),
+  (952, 901, 911, 'question', 'Should reminders go by text or email?', '', 'Sam', 'Email first, text later.', 'nice', 'full', 2, 0, '', 'Pat Tribe'),
+  (953, 901, 911, 'change', 'Show the coach name on each booking', 'Members ask who is teaching.', '', '', 'must', 'review', 1, 0, '', 'Dana Director'),
+  (954, 901, 911, 'change', 'Dark mode for the kiosk', '', '', '', 'idea', 'review', 2, 0, '', 'Sam Staff'),
+  (955, 901, 911, 'problem', 'Waitlist button does nothing on iPad', 'Tapped it twice, no change.', '', '', 'must', 'full', 1, 0, '', 'Sam Staff'),
+  (956, 901, 912, 'question', 'Who owns the donor export today?', '', 'Dana', '', 'must', 'review', 1, 0, '', 'Pat Tribe'),
+  (957, 902, 921, 'question', 'How many volunteers sign in each shift?', '', 'Robin', '', 'must', 'full', 1, 0, '', 'Pat Tribe');
+
+INSERT INTO documents (client_id, project_id, kind, title, url, note, status, visible, position) VALUES
+  (901, 911, 'proposal', 'Scheduler proposal', 'https://example.org/proposal.pdf', 'Fake document for local checks.', 'signed', 1, 0),
+  (901, 911, 'test_script', 'Phase 2 test script', 'https://example.org/test-script.pdf', '', 'sent', 1, 1),
+  (901, NULL, 'other', 'Internal draft (hidden)', 'https://example.org/draft.pdf', '', 'draft', 0, 2);
+
+INSERT INTO timeline_entries (client_id, project_id, release_id, label, start_date, end_date, kind, client_visible) VALUES
+  (901, 911, 932, 'Phase 2 build', date('now', '-30 days'), date('now', '+11 days'), 'work', 1),
+  (901, 911, NULL, 'Board meeting', date('now', '+20 days'), '', 'milestone', 1),
+  (902, 921, 941, 'Phase 1 build', date('now', '-10 days'), date('now', '+40 days'), 'work', 0);
+
+INSERT INTO plan_boards (id, client_id, project_id, title, intro, visible, position) VALUES
+  (961, 901, 911, 'Rollout plan', 'Fake rollout board.', 1, 0);
+INSERT INTO plan_lanes (id, board_id, client_id, title, position) VALUES
+  (971, 961, 901, 'Pilot', 0),
+  (972, 961, 901, 'Wave 1', 1);
+INSERT INTO plan_cards (board_id, lane_id, client_id, title, owner, due_date, done, position, added_email) VALUES
+  (961, 971, 901, 'Train front desk', 'Dana', date('now', '+3 days'), 0, 0, 'pt@example.org'),
+  (961, 971, 901, 'Print QR posters', 'Sam', date('now', '-1 days'), 0, 1, 'pt@example.org'),
+  (961, 972, 901, 'Invite Wave 1 gyms', 'Positive Tribes', date('now', '+14 days'), 0, 0, 'pt@example.org');
