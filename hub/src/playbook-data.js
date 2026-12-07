@@ -54,6 +54,11 @@ export const PLAYBOOK = {
       "path": "kits/agents/"
     },
     {
+      "title": "Hard checks kit",
+      "summary": "Eric's standing rules as checks that fail, so they hold without a reviewer (person or agent) remembering them. From Lauren Tan's talk on trusting coding agents (Dec 2026): rules files, skills and review agents are soft, agents can forget them; a check that turns CI red can't be forgotten. Every time the same review co…",
+      "path": "kits/checks/"
+    },
+    {
       "title": "Chief Strategy & Value Officer kit",
       "summary": "A strategy partner for every client engagement: the csvo agent and the /csvo command help find the problem worth solving, put an honest number on its value, challenge weak plans (Eric's included) and turn recommendations into roadmaps clients can carry out. It judges whether the work is the right work and what it is w…",
       "path": "kits/csvo/"

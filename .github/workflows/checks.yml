@@ -1,0 +1,72 @@
+# Hard checks on every pull request and on main: Eric's rules as checks that fail (kits/checks/), every Worker's tests,
+# and the hub's verify smoke check (fake data, local only). Read-only token; no secrets are used or available here.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: The checker's own tests
+        run: node --test kits/checks/checks.test.mjs
+      - name: Rules (new lines since the base branch)
+        run: node kits/checks/checks.mjs --base "origin/${BASE_REF:-main}"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: [hub, status, backup, family-meals, dogs, uep-backlog, coyote-backlog, soberafe-backlog, unitedrocks-backlog]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install (only where there is a lockfile)
+        working-directory: ${{ matrix.folder }}
+        run: if [ -f package-lock.json ]; then npm ci --ignore-scripts --no-audit --no-fund; fi
+      - name: Test
+        working-directory: ${{ matrix.folder }}
+        run: npm test
+
+  hub-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install
+        working-directory: hub
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Open every hub screen as each test person (local hub, fake data)
+        working-directory: hub
+        run: node scripts/verify.mjs
