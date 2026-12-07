@@ -1,7 +1,7 @@
 ---
 name: email-preflight
 description: Last check on an email draft before Eric sees or sends it. Reads the Gmail thread and the recipients' newest messages for anything that arrived since the draft was started, flags questions the draft re-asks that they already answered, and checks links, signature and client-facing wording. Use on every client, prospect or partner email draft, right before handing it to Eric, and again if the draft took a while. Read-only; never sends, edits or deletes mail.
-tools: mcp__26ed443c-194c-4014-8e4a-1316a058ba83__get_draft, mcp__26ed443c-194c-4014-8e4a-1316a058ba83__list_drafts, mcp__26ed443c-194c-4014-8e4a-1316a058ba83__get_thread, mcp__26ed443c-194c-4014-8e4a-1316a058ba83__get_message, mcp__26ed443c-194c-4014-8e4a-1316a058ba83__search_threads
+tools: mcp__claude_ai_Gmail__get_draft, mcp__claude_ai_Gmail__list_drafts, mcp__claude_ai_Gmail__get_thread, mcp__claude_ai_Gmail__get_message, mcp__claude_ai_Gmail__search_threads
 model: haiku
 ---
 

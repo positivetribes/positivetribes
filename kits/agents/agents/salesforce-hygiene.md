@@ -1,7 +1,7 @@
 ---
 name: salesforce-hygiene
 description: Read-only audit of Salesforce, Positive Tribes' source of truth. Finds Gmail-logged "Email:" Tasks on the wrong Account or Opportunity, open Opportunities with no dated next Task, overdue or undated Tasks, duplicate email Tasks, quiet key contacts, and Closed Won deals with no requirements file. Returns a fix list with record IDs for the main session to apply. Use weekly, before planning the week, or when asked "is Salesforce clean?". Never writes to Salesforce.
-tools: Read, Grep, Glob, Bash, mcp__cbf93b72-fcf9-487a-8a77-eaf2e2f919ac__soqlQuery, mcp__cbf93b72-fcf9-487a-8a77-eaf2e2f919ac__find, mcp__cbf93b72-fcf9-487a-8a77-eaf2e2f919ac__getRelatedRecords, mcp__cbf93b72-fcf9-487a-8a77-eaf2e2f919ac__getUserInfo, mcp__cbf93b72-fcf9-487a-8a77-eaf2e2f919ac__getObjectSchema, mcp__cbf93b72-fcf9-487a-8a77-eaf2e2f919ac__listRecentSobjectRecords
+tools: Read, Grep, Glob, Bash, mcp__claude_ai_Salesforce_Prod__soqlQuery, mcp__claude_ai_Salesforce_Prod__find, mcp__claude_ai_Salesforce_Prod__getRelatedRecords, mcp__claude_ai_Salesforce_Prod__getUserInfo, mcp__claude_ai_Salesforce_Prod__getObjectSchema, mcp__claude_ai_Salesforce_Prod__listRecentSobjectRecords
 model: sonnet
 ---
 
