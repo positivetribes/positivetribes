@@ -52,7 +52,9 @@ Plan and progress (keep it current as phases land): https://claude.ai/artifact/Y
 - the Claude API key (workspace `home-server-agents`, $5/month limit) and the Kuma push URL of "Agents: weekly review", both in `/home/agents/.config/agents/` (mode 600) and in Vaultwarden;
 - `agents-weekly.timer`: Sundays 04:30, runs `run-weekly.sh` from the read-only copy as `agents`, sandboxed by systemd (writes only to `/srv/agents/out` and its home).
 
-`run-weekly.sh` does: `inventory.mjs` → `npm audit` of production dependencies → the infra-auditor via `claude -p --bare` (Sonnet, tools Read/Grep/Glob only, `--max-budget-usd 2`) → `/srv/agents/out/findings/<date>-infra-auditor.md`. Kuma goes down (and emails Eric) on any High finding or a failed run; a missed week goes down after 8 days. Read the reports from the Mac: `ssh homeserver ls /srv/agents/out/findings`.
+`run-weekly.sh` does: `inventory.mjs` → `npm audit` of production dependencies → the infra-auditor via `claude -p --bare` (Sonnet, tools Read/Grep/Glob only, `--max-budget-usd 2`) → `/srv/agents/out/findings/<date>-infra-auditor.md`. The script picks the auditor's inputs itself and passes exact paths (the previous report in `/srv/agents/out/findings`, and the newest `findings/*-infra-auditor*.md` here as the decided baseline), because the auditor can't list folders in the sandbox. Kuma goes down (and emails Eric) on any High finding or a failed run; a missed week goes down after 8 days. Each run's cost goes in `runs.log` and the Kuma message. Read the reports from the Mac: `ssh homeserver ls /srv/agents/out/findings`.
+
+When you copy a report into `findings/` as the new baseline, name it `<date>-infra-auditor.md` and `chmod 644` it: reports come off the server as mode 640, and the `agents` user can't read a 640 file in the Projects copy (the Dec 6, 2026 run fell back to the Dec 3 baseline this way). The script logs a WARNING and tells the auditor when that happens.
 
 Not yet: the read-only Cloudflare token (live-vs-config drift) and a weekly security-reviewer run; added once the infra run has a few clean weeks.
 

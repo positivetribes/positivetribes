@@ -53,3 +53,4 @@ Return the report as your final message; the caller saves it. No secret values, 
 
 - 2026-12-03: First version. The first run sets the baseline: expect many findings; label each so later runs can say "still open".
 - 2026-12-03 (first run): R2 buckets were outside the backup check; added to item 3. The inventory now has an "Own auth" column, a separate "probably not secret" list (limits, TZ, GITHUB_*, *_DEV) and a warning for D1 bindings with no name/id, so don't re-ask those. Decided findings live in `findings/2026-12-03-infra-auditor.md` with a Status column: carry it forward.
+- 2026-12-06 (first weekly run): on the home server you can't list folders. The weekly script now passes the exact paths of your previous report and the decided baseline; read those instead of searching.
