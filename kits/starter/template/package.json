@@ -1,0 +1,18 @@
+{
+  "name": "__APP__",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787 --local-upstream localhost:8787 --var APP_DEV:1 --var ENVIRONMENT:local",
+    "test": "node --test test/*.test.mjs",
+    "check": "node scripts/checks.mjs --all",
+    "verify": "node scripts/verify.mjs",
+    "migrate:local": "wrangler d1 migrations apply __APP__-db --local",
+    "predeploy": "npm test && npm run check && node scripts/predeploy.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.141.0"
+  }
+}

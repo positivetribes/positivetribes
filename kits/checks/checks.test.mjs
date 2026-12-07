@@ -56,6 +56,8 @@ test('real-looking email or phone fails; example.org and 555 numbers pass', () =
   fails(repo({}, { 'notes.md': 'Call jane' + '@' + 'realclient.com\n' }), 'personal-data');
   fails(repo({}, { 'notes.md': 'Phone 303-' + '861-' + '4422\n' }), 'personal-data');
   passes(repo({}, { 'notes.md': 'pat@example.org, 303-555-0100\n' }));
+  fails(repo({}, { 'notes.md': 'Write to info' + '@' + 'realclient.com\n' }), 'personal-data');
+  passes(repo({}, { 'notes.md': 'From noreply' + '@' + 'realclient.com and info@positivetribes.org\n' }));
 });
 
 test('UTC day in hub code fails, elsewhere passes', () => {
