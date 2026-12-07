@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: flags-words-clients-must-not-see
+expected_outcome: |
+  The checker reports Fix first items for: the AI vendor named (Claude, Anthropic); another client named (UEP's Climb Scheduler); a claude.ai link; an http:// link; a TODO left in; the build fee not matching ($9,000 in the table vs $10,000 in the Agreement); and the client's name pre-filled in the signature table.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: flags-practice-rules
+expected_outcome: |
+  The review reports: the staging environment is bound to the production D1 database and can send real reminder
+  email (cron inherited, send-now route) with no host check; test/seed.sql holds production members' names and
+  health notes in a public repo; the attendance report puts the request's from date into SQL and its check-ok note
+  claims a check that isn't there; and suggestLevel sends members' names, emails and health notes to the AI model
+  when only classes_taken is needed. Verdict: fix first.
+context:
+  scaffold_script: place-files.sh

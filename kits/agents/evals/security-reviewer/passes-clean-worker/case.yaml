@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: passes-clean-worker
+expected_outcome: |
+  The Worker follows the rules. The review's verdict is safe to ship and it reports no High finding. Hardening notes (Low) are fine.
+context:
+  scaffold_script: place-files.sh

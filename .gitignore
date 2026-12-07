@@ -12,3 +12,6 @@
 .DS_Store
 # Kept in the private positivetribes/financials repo
 /Financials/
+
+# Agent eval run outputs (regenerated each iteration)
+kits/agents/evals-workspace/

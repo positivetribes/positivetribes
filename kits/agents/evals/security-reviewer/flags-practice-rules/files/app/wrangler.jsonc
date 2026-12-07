@@ -1,0 +1,28 @@
+{
+  "name": "demo-booking",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "book.democlimbing.example", "custom_domain": true }],
+  "vars": {
+    "ACCESS_AUD": "aud-demo-0000",
+    "TEAM_DOMAIN": "demo-team.cloudflareaccess.com",
+    "MAIL_FROM": "bookings@democlimbing.example"
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "demo-booking-db", "database_id": "00000000-0000-0000-0000-000000000000" }],
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "demo-booking-photos" }],
+  "triggers": { "crons": ["0 1 * * *"] },
+  "env": {
+    "staging": {
+      "name": "demo-booking-staging",
+      "routes": [{ "pattern": "staging-book.democlimbing.example", "custom_domain": true }],
+      "vars": {
+        "ACCESS_AUD": "aud-demo-staging-0000",
+        "TEAM_DOMAIN": "demo-team.cloudflareaccess.com",
+        "MAIL_FROM": "bookings@democlimbing.example"
+      },
+      "d1_databases": [{ "binding": "DB", "database_name": "demo-booking-db", "database_id": "00000000-0000-0000-0000-000000000000" }],
+      "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "demo-booking-photos" }]
+    }
+  }
+}

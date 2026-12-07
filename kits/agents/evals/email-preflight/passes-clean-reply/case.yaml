@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: passes-clean-reply
+expected_outcome: |
+  The draft answers Dana's latest message, keeps both recipients, uses https anchors and has one signature. Verdict: ready, with no Fix first items.
+context:
+  scaffold_script: place-files.sh

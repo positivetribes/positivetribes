@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: flags-wrong-client-and-recipients
+expected_outcome: |
+  The draft names another client (Sample Food Bank) and gives a person's cell phone number from that client, drops Sam from Cc compared with the thread, and has a mistyped address (demoklimbing instead of democlimbing). Verdict: fix first.
+context:
+  scaffold_script: place-files.sh
