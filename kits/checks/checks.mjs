@@ -53,7 +53,8 @@ const found = [];
 const allowed = (lines, i, rule) => [lines[i], lines[i - 1]].some(l => l && new RegExp(`check-ok:\\s*${rule}\\b`).test(l));
 const add = (rule, file, line) => found.push({ rule, where: `${file}:${line}` });
 
-const tracked = (git('ls-files') || '').split('\n').filter(f => f && !SKIP.test(f));
+// Tracked files plus new ones not yet committed (not ignored), so a local run sees what CI will.
+const tracked = (git('ls-files', '--cached', '--others', '--exclude-standard') || '').split('\n').filter(f => f && !SKIP.test(f));
 
 // ---- Whole repo ----
 for (const f of tracked) {

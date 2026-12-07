@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const CHECKS = join(dirname(fileURLToPath(import.meta.url)), 'checks.mjs');
 // Strings built in pieces so this file itself never trips the whole-repo rules.
 const KEY = 'sk-' + 'ant-' + 'a'.repeat(30);
-const STAR = "'Access-Control-Allow-Origin', '*'";
+const STAR = "'Access-Control-" + "Allow-Origin', '*'";
 const PREP = 'db.' + 'prepare(';
 const HTTP = 'http' + '://';
 const ERR = 'error' + '.message';
