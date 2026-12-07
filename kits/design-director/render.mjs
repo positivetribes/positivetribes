@@ -9,10 +9,12 @@
 // Writes to <out> (default <kit>/reviews/<date>-<host>/, git-ignored):
 //   <name>-<width>-<scheme>-fold.png   first screen, what a visitor sees before scrolling
 //   <name>-<width>-<scheme>-full.png   whole page (capped at 9000px tall): for overall rhythm only
-//   <name>-<width>-<scheme>-tileN.png  the full page in readable slices (1000px tall desktop, 1400 phone): read these for detail
-//   <name>-audit.json                  measurements per width: fonts, sizes, colors, overflow, small tap targets,
-//                                      low-contrast text, images without alt, heading outline, meta/social tags,
-//                                      every action and its target, console errors (blocked analytics split out)
+//   <name>-<width>-<scheme>-tileN.png  the whole page in readable slices (1000px tall desktop, 1400 phone), to the end:
+//                                      read these for detail
+//   <name>-audit.json                  measurements per width: fonts (declared and actually drawn), sizes, colors,
+//                                      overflow past the real screen width, small tap targets, low-contrast text,
+//                                      images without alt, heading outline, meta/social tags, every action and its
+//                                      target, console errors (blocked analytics split out)
 //   Dark shots are skipped when the page has no dark styles (audit.darkSkipped says so).
 //
 // Safety: http(s) URLs only; a throwaway Chrome profile (no cookies, no sign-ins); nothing is sent anywhere
@@ -104,32 +106,62 @@ const shot = async (file, full) => {
   writeFileSync(join(out, file), Buffer.from(data, 'base64'));
   return file;
 };
-// Readable slices of the full page (a 1440x5000 image gets scaled down until text is unreadable).
+// Readable slices of the full page (a 1440x5000 image gets scaled down until text is unreadable). They run to the end
+// of the page: a 9,000px cap once cut a phone page's About section and footer off. MAX_TILES only guards endless pages.
+const MAX_TILES = 40;
 const tiles = async (base, w) => {
   const { cssContentSize: c } = await S('Page.getLayoutMetrics');
-  const th = w >= 800 ? 1000 : 1400, total = Math.min(Math.ceil(c.height), 9000), made = [];
-  for (let y = 0, i = 1; y < total && i <= 9; y += th, i++) {
+  const th = w >= 800 ? 1000 : 1400, total = Math.min(Math.ceil(c.height), th * MAX_TILES), made = [];
+  for (let y = 0, i = 1; y < total; y += th, i++) {
     const { data } = await S('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: { x: 0, y, width: w, height: Math.min(th, total - y), scale: 1 } });
     const f = `${base}-tile${i}.png`; writeFileSync(join(out, f), Buffer.from(data, 'base64')); made.push(f);
   }
   return made;
 };
+// The fonts Chrome actually drew for key text. getComputedStyle only reports the declared family, so a font file with no
+// Latin glyphs (a Devanagari-only subset) passed while every letter fell back to a system font.
+const GENERIC = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-\w+|-apple-system|blinkmacsystemfont|inherit|initial)$/i;
+const SAMPLES = [['heading', 'h1'], ['heading', 'h2'], ['button', 'button'], ['button', 'a[class*=btn]'], ['button', 'a[class*=button]'],
+  ['body', 'main p'], ['body', 'p']];
+const drawnFonts = async () => {
+  await S('DOM.enable'); await S('CSS.enable');
+  const { root } = await S('DOM.getDocument', { depth: 0 });
+  const found = {};
+  for (const [kind, selector] of SAMPLES) {
+    if (found[kind]) continue;
+    const { nodeIds = [] } = await S('DOM.querySelectorAll', { nodeId: root.nodeId, selector }).catch(() => ({}));
+    for (const nodeId of nodeIds.slice(0, 5)) {
+      const { fonts = [] } = await S('CSS.getPlatformFontsForNode', { nodeId }).catch(() => ({}));
+      if (!fonts.length) continue;
+      const { computedStyle = [] } = await S('CSS.getComputedStyleForNode', { nodeId });
+      const declared = (computedStyle.find(p => p.name === 'font-family')?.value || '').split(',')[0].replace(/["']/g, '').trim();
+      const squash = t => t.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const fallback = !!declared && !GENERIC.test(declared) && !fonts.some(f => squash(f.familyName).includes(squash(declared)));
+      found[kind] = { selector, declared, drawn: fonts.map(f => `${f.familyName}${f.isCustomFont ? ' (web font)' : ''} x${f.glyphCount}`), fallback };
+      break;
+    }
+  }
+  return found;
+};
 const ANALYTICS = /googletagmanager\.com|google-analytics\.com|cloudflareinsights\.com|plausible\.io|clarity\.ms|segment\.(io|com)|posthog/i;
 
-// Runs in the page: objective measurements a designer would otherwise eyeball.
-const AUDIT = `(() => {
+// Runs in the page: objective measurements a designer would otherwise eyeball. W = the emulated device width: Chrome's
+// phone emulation widens the layout to fit an overflow (innerWidth went 390 -> 509), so innerWidth can't be the yardstick.
+const AUDIT = W => `(() => {
+  const W = ${W};
   const vis = el => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0; };
   const parse = c => { const m = c.match(/rgba?\\(([^)]+)\\)/); if (!m) return null; const [r,g,b,a=1] = m[1].split(/[ ,\\/]+/).filter(Boolean).map(Number); return {r,g,b,a}; };
   const lum = ({r,g,b}) => { const f = v => { v/=255; return v <= .03928 ? v/12.92 : ((v+.055)/1.055)**2.4; }; return .2126*f(r)+.7152*f(g)+.0722*f(b); };
-  const bgOf = el => { for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c.a > .9) return c; if (getComputedStyle(e).backgroundImage !== 'none') return null; } return {r:255,g:255,b:255,a:1}; };
+  // overlay: the text sits in a see-through fixed or sticky bar, so what's behind it is whatever scrolls under it.
+  const bgOf = el => { let overlay = false; for (let e = el; e; e = e.parentElement) { const cs = getComputedStyle(e), c = parse(cs.backgroundColor); if (c && c.a > .9) return { ...c, overlay }; if (cs.backgroundImage !== 'none') return null; if (cs.position === 'fixed' || cs.position === 'sticky') overlay = true; } return {r:255,g:255,b:255,a:1,overlay}; };
   const texts = [...document.querySelectorAll('body *')].filter(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim().length > 1) && vis(el));
   const count = (arr) => Object.entries(arr.reduce((m,k) => (m[k]=(m[k]||0)+1, m), {})).sort((a,b) => b[1]-a[1]);
-  const lowContrast = [];
+  const lowContrast = [], lowContrastOverContent = [];
   for (const el of texts) {
     const cs = getComputedStyle(el), fg = parse(cs.color), bg = bgOf(el); if (!fg || !bg) continue;
     const L1 = lum(fg), L2 = lum(bg), ratio = (Math.max(L1,L2)+.05)/(Math.min(L1,L2)+.05);
     const size = parseFloat(cs.fontSize), bold = +cs.fontWeight >= 700, large = size >= 24 || (bold && size >= 18.66);
-    if (ratio < (large ? 3 : 4.5)) lowContrast.push({ text: el.textContent.trim().slice(0,50), ratio: +ratio.toFixed(2), size, color: cs.color, bg: \`rgb(\${bg.r},\${bg.g},\${bg.b})\` });
+    if (ratio < (large ? 3 : 4.5)) (bg.overlay ? lowContrastOverContent : lowContrast).push({ text: el.textContent.trim().slice(0,50), ratio: +ratio.toFixed(2), size, color: cs.color, bg: \`rgb(\${bg.r},\${bg.g},\${bg.b})\` });
   }
   const interactive = [...document.querySelectorAll('a[href],button,input,select,textarea,[role=button],[tabindex]:not([tabindex="-1"])')].filter(vis);
   // Inline links inside running text are exempt (WCAG 2.5.8). Others: under 24px fails unless a 24px circle around it is clear
@@ -144,19 +176,30 @@ const AUDIT = `(() => {
     return { text: (el.textContent || el.getAttribute('aria-label') || el.tagName).trim().replace(/\\s+/g,' ').slice(0,40), w: Math.round(r.width), h: Math.round(r.height), nearestTargetPx: nearest,
       severity: under24 ? (nearest < 24 ? 'wcag-fail' : 'under-24-but-spaced') : 'touch-advisory-under-44' };
   }).sort((a,b) => ['wcag-fail','under-24-but-spaced','touch-advisory-under-44'].indexOf(a.severity) - ['wcag-fail','under-24-but-spaced','touch-advisory-under-44'].indexOf(b.severity));
-  const wide = [...document.querySelectorAll('body *')].filter(el => vis(el) && el.getBoundingClientRect().right > innerWidth + 1).slice(0,10)
-    .map(el => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\\s+/)[0] : ''));
+  // Elements that end past the screen's right edge and aren't clipped by a scroll or overflow-hidden box (a carousel's
+  // off-screen slides are). Only the innermost are listed: those are the ones to fix. Fixed ones are flagged: a fixed
+  // menu button past the edge is out of reach.
+  const label = el => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/)[0] : '');
+  const clipped = el => { for (let e = el.parentElement; e && e !== document.body && e !== document.documentElement; e = e.parentElement) { if (getComputedStyle(e).overflowX !== 'visible') return true; } return false; };
+  const past = [...document.querySelectorAll('body *')].filter(el => vis(el) && el.getBoundingClientRect().right > W + 1 && !clipped(el));
+  const pastSet = new Set(past);
+  const wide = past.filter(el => ![...el.children].some(c => pastSet.has(c))).slice(0,10)
+    .map(el => ({ el: label(el), right: Math.round(el.getBoundingClientRect().right), fixed: getComputedStyle(el).position === 'fixed' }));
+  const scrollW = Math.max(document.documentElement.scrollWidth, innerWidth);
   return {
     title: document.title, lang: document.documentElement.lang || null,
     viewportMeta: document.querySelector('meta[name=viewport]')?.content || null,
     pageHeight: document.documentElement.scrollHeight,
-    horizontalOverflow: document.documentElement.scrollWidth > innerWidth + 1 ? { scrollWidth: document.documentElement.scrollWidth, elements: wide } : null,
+    horizontalOverflow: scrollW > W + 1 || wide.length ? { screenWidth: W, layoutWidth: innerWidth, scrollWidth: scrollW, overflowPx: Math.max(0, scrollW - W), elements: wide } : null,
+    fontLoadErrors: [...document.fonts].filter(f => f.status === 'error').map(f => f.family.replace(/["']/g, '')),
     fontFamilies: count(texts.map(el => getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'').trim())).slice(0,8),
     fontSizes: count(texts.map(el => getComputedStyle(el).fontSize)).slice(0,15),
     fontWeights: count(texts.map(el => getComputedStyle(el).fontWeight)),
     textColors: count(texts.map(el => getComputedStyle(el).color)).slice(0,12),
     headings: [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(vis).map(h => h.tagName + ' ' + h.textContent.trim().replace(/\\s+/g,' ').slice(0,70)),
     lowContrast: lowContrast.slice(0,20), lowContrastCount: lowContrast.length,
+    // Measured against white; the real backdrop is the content scrolling under a see-through bar. Check these in the shots.
+    lowContrastOverContent: lowContrastOverContent.slice(0,10),
     smallTapTargets: smallTargets.slice(0,20),
     smallTapTargetCounts: smallTargets.reduce((m,t) => (m[t.severity] = (m[t.severity]||0) + 1, m), {}),
     meta: {
@@ -194,14 +237,16 @@ try {
     for (const scheme of schemes) {
       await S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
       const l = loaded(); await S('Page.navigate', { url }); await l; await sleep(wait);
-      // Scroll through once so lazy images and scroll-triggered reveals render, then back to the top.
-      await S('Runtime.evaluate', { expression: 'new Promise(async r => { document.documentElement.style.scrollBehavior = "auto"; for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight) { scrollTo(0, y); await new Promise(t => setTimeout(t, 120)); } scrollTo(0, 0); setTimeout(r, 300); })', awaitPromise: true });
+      // Scroll through once so lazy images and scroll-triggered reveals render, then back to the top. Small steps and a
+      // long settle: a screen per 120ms skipped IntersectionObserver reveals and left those sections blank in the tiles.
+      await S('Runtime.evaluate', { expression: 'new Promise(async r => { document.documentElement.style.scrollBehavior = "auto"; for (let y = 0; y < document.documentElement.scrollHeight; y += 300) { scrollTo(0, y); await new Promise(t => setTimeout(t, 60)); } scrollTo(0, document.documentElement.scrollHeight); await new Promise(t => setTimeout(t, 1200)); scrollTo(0, 0); setTimeout(r, 300); })', awaitPromise: true });
       files.push(await shot(`${name}-${w}-${scheme}-fold.png`, false));
       files.push(await shot(`${name}-${w}-${scheme}-full.png`, true));
       if (scheme === schemes[0]) {
         files.push(...await tiles(`${name}-${w}-${scheme}`, w));
-        const { result } = await S('Runtime.evaluate', { expression: AUDIT, returnByValue: true });
+        const { result } = await S('Runtime.evaluate', { expression: AUDIT(w), returnByValue: true });
         audit.widths[w] = result.value;
+        audit.widths[w].drawnFonts = await drawnFonts();
         // A light-only page renders the same in dark: skip those shots instead of doubling the files.
         if (!result.value.supportsDarkScheme && schemes.includes('dark')) { audit.darkSkipped = 'page has no prefers-color-scheme styles or color-scheme meta'; break; }
       }
