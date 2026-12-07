@@ -28,3 +28,4 @@ verification is what lets you trust an agent, and a *feature map* is what lets i
 - 2026-12-07: a seed value in the wrong format (a date-time where the app stores a plain day) made three screens 500. Store values the way the app writes them.
 - 2026-12-07: folded sections hide text from `innerText`; the runner matches `textContent`, so folded content counts.
 - 2026-12-07: the local Worker's `console.error` is only in wrangler's local log store (query it; see the skill), not in the dev process output.
+- 2026-12-07 (PR #282): `--stop` killed wrangler's process group but its workerd child kept serving, and the next run (even with `--reset`) silently reused it and its hand-edited data, failing a screen that was fine. `--stop` now waits for the port and stops a workerd still on it; `--reset` refuses while a hub is running. Chrome can take over 15 s to start on a cold CI runner: the runner waits 60 s.

@@ -38,7 +38,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const wrangler = (...a) => spawnSync('npx', ['wrangler', '-c', 'wrangler.jsonc', ...a], { cwd: HUB, encoding: 'utf8', env: { ...process.env, CI: '1' } });
 
 async function up() {
-  try { const r = await fetch(ORIGIN + '/api/me', { signal: AbortSignal.timeout(1500) }); if (r.status < 500) return false; } catch {}
+  let running = false;
+  try { const r = await fetch(ORIGIN + '/api/me', { signal: AbortSignal.timeout(1500) }); running = r.status < 500; } catch {}
+  if (running && has('reset')) throw new Error(`A local hub is already running on port ${PORT}, so --reset would not reset it. Stop it first: node scripts/verify.mjs --stop`);
+  if (running) return false;
   if (has('reset') && existsSync(DB_DIR)) { console.log('Reset: removing the local verify database', DB_DIR); rmSync(DB_DIR, { recursive: true }); }
   const fresh = !existsSync(DB_DIR);
   mkdirSync(DB_DIR, { recursive: true });
@@ -62,12 +65,27 @@ async function up() {
   throw new Error('The local hub did not start within 60 seconds. Try: npx wrangler -c wrangler.jsonc dev --local (to see its output).');
 }
 
-function stop() {
-  if (!existsSync(PID)) return console.log('No local hub was left running by this script.');
-  const pid = Number(readFileSync(PID, 'utf8'));
-  try { process.kill(-pid, 'SIGTERM'); } catch { try { process.kill(pid, 'SIGTERM'); } catch {} }
-  rmSync(PID);
-  console.log('Local hub stopped.');
+// wrangler's workerd child can outlive the process group (2026-12-07: --stop said stopped, the hub kept answering and
+// the next --reset silently reused its old data). So wait for the port to free, then stop a workerd still on it.
+async function stop() {
+  if (existsSync(PID)) {
+    const pid = Number(readFileSync(PID, 'utf8'));
+    try { process.kill(-pid, 'SIGTERM'); } catch { try { process.kill(pid, 'SIGTERM'); } catch {} }
+    rmSync(PID);
+  }
+  for (let i = 0; i < 10 && listeners().length; i++) await sleep(500);
+  for (const pid of listeners()) try { process.kill(pid, 'SIGTERM'); } catch {}
+  console.log(listeners().length ? `Could not stop what is listening on port ${PORT}.` : 'Local hub stopped.');
+}
+// Process ids of a local workerd listening on PORT (only workerd: never stop some other program that took the port).
+function listeners() {
+  const r = spawnSync('lsof', ['-nP', `-iTCP:${PORT}`, '-sTCP:LISTEN', '-Fpc'], { encoding: 'utf8' });
+  const pids = []; let pid = 0;
+  for (const line of (r.stdout || '').split('\n')) {
+    if (line[0] === 'p') pid = Number(line.slice(1));
+    if (line[0] === 'c' && line.slice(1) === 'workerd' && pid) pids.push(pid);
+  }
+  return pids;
 }
 
 // The map's ```smoke block: "<persona email> <hash route> [expect text]" per line, # for comments.
@@ -94,7 +112,14 @@ async function check() {
   const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars',
     // GitHub's Ubuntu runners block Chrome's sandbox; there the page is a local fake-data hub on a throwaway machine.
     ...(process.env.GITHUB_ACTIONS === 'true' ? ['--no-sandbox'] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-  const wsUrl = await new Promise((res, rej) => { let b = ''; const t = setTimeout(() => rej(new Error('Chrome did not start')), 15000); chrome.stderr.on('data', d => { b += d; const m = b.match(/ws:\/\/\S+/); if (m) { clearTimeout(t); res(m[0]); } }); });
+  // A cold CI runner can take over 15 s to start Chrome (PR #282, 2026-12-07): wait up to 60 s, and fail at once with
+  // Chrome's last words if it exits instead.
+  const wsUrl = await new Promise((res, rej) => {
+    let b = '';
+    const t = setTimeout(() => rej(new Error('Chrome did not start within 60 s')), 60000);
+    chrome.stderr.on('data', d => { b += d; const m = b.match(/ws:\/\/\S+/); if (m) { clearTimeout(t); res(m[0]); } });
+    chrome.on('exit', code => { clearTimeout(t); rej(new Error(`Chrome exited (${code}) before starting: ${b.slice(-300)}`)); });
+  });
   const ws = new WebSocket(wsUrl);
   await new Promise(r => ws.addEventListener('open', r, { once: true }));
   let seq = 0; const pending = new Map(); const listeners = [];
@@ -157,7 +182,7 @@ async function check() {
   return failed;
 }
 
-if (has('stop')) { stop(); process.exit(0); }
+if (has('stop')) { await stop(); process.exit(0); }
 const started = await up();
 if (has('serve')) {
   console.log('Sign in as a test person by opening, in the browser pane:');
@@ -167,5 +192,5 @@ if (has('serve')) {
 }
 let failed = 1;
 try { failed = await check(); }
-finally { if (!has('keep') && started) stop(); else if (has('keep')) console.log(`Left running at ${ORIGIN} (stop with --stop).`); }
+finally { if (!has('keep') && started) await stop(); else if (has('keep')) console.log(`Left running at ${ORIGIN} (stop with --stop).`); }
 process.exit(failed ? 1 : 0);
