@@ -99,8 +99,10 @@ function fileMessage_(msg, folder, cfg) {
     return blob;
   });
   if (cfg.qbo) {
+    // Stripe-billed vendors attach an invoice and a receipt for one charge; QuickBooks would make two expenses.
+    const receipts = saved.filter((b) => /receipt/i.test(b.getName()));
     GmailApp.sendEmail(cfg.qbo, msg.getSubject().replace(/^(fwd?|fw):\s*/i, ''),
-      `Receipt filed automatically. ${prefix}`, { attachments: saved });
+      `Receipt filed automatically. ${prefix}`, { attachments: receipts.length ? receipts : saved });
   }
   return true;
 }

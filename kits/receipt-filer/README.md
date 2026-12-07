@@ -45,9 +45,12 @@ and Gmail, Drive and triggers are built in. A Worker would need a long-lived Gma
    - `ALLOWED_SENDERS`: comma-separated addresses whose mail is filed, for example
      `you@example.com, you@example.org, billing@vendor.example`. Add a vendor's address when its receipts arrive
      directly or by auto-forward (Gmail auto-forwarding keeps the vendor as the sender).
-   - `QBO_ADDRESS` (add when you have it): QuickBooks › **Receipts** › the forwarding email address it shows
-     (ends in `@qbodocs.com`). In QuickBooks, also approve the mailbox's address as a sender, or forwarded receipts
-     are dropped. Without this property the script only files to Drive.
+   - `QBO_ADDRESS` (add when you have it): the address QuickBooks › Accounting › **Receipts** shows in its banner
+     ("…by sending files to:", in Dec 2026 a `+expenses` address at the assist.intuit.com domain). The banner says anyone can send
+     to it: under **Manage email settings**, limit it to the mailbox's address if QuickBooks offers that. Without this
+     property the script only files to Drive.
+     When an email carries several PDFs and some are named "receipt" (Stripe-billed vendors attach an invoice and a
+     receipt for one charge), only those go to QuickBooks, so one charge makes one expense; Drive keeps them all.
    - `ALERT_TO` (optional): an internal address for failure emails; defaults to the mailbox.
 3. Run **`markExistingAsFiled`** once if receipts from the last 14 days were already handled by hand (otherwise they're
    filed again). Approve the permission prompt.
