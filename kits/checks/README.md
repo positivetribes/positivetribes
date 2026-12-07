@@ -28,6 +28,7 @@ should become a rule here instead.
 | `personal-data` | new lines | an email outside known/example domains, or a real-looking phone number (555 numbers are fine) |
 | `utc-day` | new lines, `hub/src`, `hub/public` | `date('now')` or a stored `*_at` time cut to a day with `.slice(0, 10)` |
 | `error-text` | new lines on send paths | logging `error.message` where mail, SMS or push is sent |
+| `chat-comment` | new lines, code comments only | a comment that records a conversation ("as discussed", "per our call", "asked for by", "Dana asked", "you wanted") instead of the reason. The reason stays in the code; who asked and when goes in the commit or PR. Quoted UI text and dated lesson/PR references pass. From Lauren Tan's talk: agents fill code with notes about the chat that made them |
 
 "New lines" rules compare with the base branch, so existing code isn't failed; `--all` audits every line.
 A deliberate exception is written on the line or the line above: `// check-ok: <rule> <why>`.

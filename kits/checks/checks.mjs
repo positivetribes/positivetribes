@@ -9,7 +9,8 @@
 // Two kinds of rule:
 //   whole repo  must never exist anywhere: secrets, tracked secret files, open CORS, unpinned GitHub Actions
 //   new lines   patterns we stop adding (old code isn't failed for them): SQL built from values, http:// links,
-//               personal data, UTC dates used as Denver days (hub), logging error text on send paths
+//               personal data, UTC dates used as Denver days (hub), logging error text on send paths, code comments
+//               that record a conversation instead of a reason
 // An exception is allowed only in writing: put `check-ok: <rule id> <why>` on the line or the line above, so a
 // reviewer sees every one. It prints file:line and the rule, never the matched value. No network, no dependencies.
 import { execFileSync } from 'node:child_process';
@@ -35,6 +36,7 @@ const RULES = {
   'personal-data': 'An email address or phone number that looks real. This repo is public: use example.org addresses and made-up numbers.',
   'utc-day': 'A UTC time used as a calendar day (hub rule, 2026-12-06): after 5 pm in Denver it is already tomorrow. Use localDay()/dayMT() on the server, mtDay() in the page.',
   'error-text': 'Logging or storing an outside service\'s error text on a send path can repeat the recipient\'s email or phone (lesson 2026-12-06). Keep only the status and error code.',
+  'chat-comment': 'A code comment records a conversation ("as discussed", "per our call", "Dana asked", "you wanted"). Say why the code is this way; who asked and when goes in the commit message or PR. A dated lesson or PR reference is fine.',
 };
 
 const SECRETS = [
@@ -48,6 +50,9 @@ const OK_EMAIL = /@(positivetribes\.org|example\.(com|org|net)|[a-z0-9-]+\.(test
 const PHONE = /(?<![\w.$-])(\+?1[ .-]?)?\(?[2-9]\d{2}\)?[ .-]\d{3}[ .-]\d{4}(?![\w-])/;
 // 555 numbers are fictional; 720-762-0570 is Positive Tribes' own published support line (kits/proposal-care-plan.md).
 const FAKE_PHONE = /\b555[ .-]\d{4}\b|\(?555\)?[ .-]|720[ .-]762[ .-]0570/;
+// The comment part of a line (//, /* */, *, -- in SQL, <!-- -->, # in shell and YAML), so UI text in strings is left alone.
+const COMMENT = /(?:^|[^:'"`\\])\/\/(.*)$|\/\*(.*)|^\s*\*\s(.*)|^\s*--\s(.*)|<!--(.*)|^\s*#\s(.*)/;
+const CHAT = /\b(as (?:we |you )?(?:discussed|agreed|requested|asked)|per (?:our|the|your|today's|yesterday's) (?:call|meeting|chat|conversation|discussion|request|email)|(?:we|you) (?:talked|discussed|agreed)|(?:you|the user) (?:asked|said|wanted|requested|wants)|asked for by|requested by|at (?:the user's|[A-Z][a-z]+'s) request|[A-Z][a-z]+ (?:said|asked us|asked for|told (?:us|me)|wants|wanted|prefers|requested|decided))\b/;
 const HTTP = /\bhttp:\/\/(?=[a-z0-9\[])(?!localhost\b|127\.0\.0\.1\b|\[::1\]|0\.0\.0\.0\b|www\.w3\.org\/|[a-z0-9.-]+\.(localhost|test|example|invalid)\b|example\.(com|org)\b)/i;
 
 const found = [];
@@ -105,6 +110,10 @@ for (const f of files) {
     const emails = (l.match(EMAIL) || []).filter(e => !OK_EMAIL.test(e));
     if ((emails.length || (PHONE.test(l) && !FAKE_PHONE.test(l))) && !allowed(lines, i, 'personal-data')) add('personal-data', f, n);
     if (hubApp && (/date\(\s*'now'/.test(l) || /\b(created_at|updated_at|done_at|answered_at|signed_off_at|occurred_at|_at)\b[^;]*\.slice\(0,\s*10\)/.test(l)) && !allowed(lines, i, 'utc-day')) add('utc-day', f, n);
+    const cm = code && l.match(COMMENT);
+    // Quoted words inside a comment ("Did it turn out the way you wanted?") are UI text, not a conversation.
+    const said = cm && (cm.slice(1).find(x => x !== undefined) || '').replace(/"[^"]*"|“[^”]*”|'[^']{4,}'/g, '');
+    if (said && CHAT.test(said) && !allowed(lines, i, 'chat-comment')) add('chat-comment', f, n);
     if (code && /console\.(error|warn|log)\([^)]*\b(e|err|error)\.message/.test(l) && /(mail|email|sms|twilio|resend|send|push)/i.test(f + ' ' + l) && !allowed(lines, i, 'error-text')) add('error-text', f, n);
   });
   // SQL: a .prepare(`...`) template that contains ${...}, flagged when any of its lines is new.
