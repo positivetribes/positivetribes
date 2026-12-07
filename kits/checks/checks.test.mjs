@@ -15,6 +15,7 @@ const STAR = "'Access-Control-" + "Allow-Origin', '*'";
 const PREP = 'db.' + 'prepare(';
 const HTTP = 'http' + '://';
 const ERR = 'error' + '.message';
+const SL = '/' + '/', ST = '/' + '*';  // comment openers, so the samples below are strings, not comments
 
 function repo(oldFiles, newFiles) {
   const dir = mkdtempSync(join(tmpdir(), 'checks-test-'));
@@ -64,6 +65,16 @@ test('UTC day in hub code fails, elsewhere passes', () => {
   fails(repo({}, { 'hub/src/x.js': PREP + "\"SELECT * FROM t WHERE day = date('now')\");\n" }), 'utc-day');
   fails(repo({}, { 'hub/public/x.js': 'const day = row.created_at.slice(0, 10);\n' }), 'utc-day');
   passes(repo({}, { 'other/x.js': "q(\"date('now')\");\n" }));
+});
+
+test('a comment that records a conversation fails; a reason, a dated lesson and UI text pass', () => {
+  for (const c of [SL + ' as discussed on the call, keep the old order', SL + ' Dana asked for this on Nov 27', SL + ' per our call, default 0', SL + ' you wanted it weekly', ST + ' requested by the director */'])
+    fails(repo({}, { 'src/c.js': c + '\nx();\n' }), 'chat-comment');
+  fails(repo({}, { 'm/0001.sql': '-- per our call, default 0\nSELECT 1;\n' }), 'chat-comment');
+  fails(repo({}, { 'w.yml': '# you wanted it weekly\non: push\n' }), 'chat-comment');
+  passes(repo({}, { 'src/c.js': SL + " Sorted by due date so the soonest shows first (lesson 2026-12-06, PR #275).\nconst q = 'Did it turn out the way you wanted?';\nx('Dana asked');\n" + SL + ' asks "Did it turn out the way you wanted?"\n' }));
+  passes(repo({}, { 'notes.md': 'Dana asked for weekly emails on the call.\n' }));
+  passes(repo({}, { 'src/c.js': SL + " check-ok: chat-comment the client's words are the spec here\n" + SL + ' Dana asked for this exact label\nx();\n' }));
 });
 
 test('error text logged on a send path fails', () => fails(repo({}, { 'src/mail.js': "console.error('send failed', " + ERR + ");\n" }), 'error-text'));

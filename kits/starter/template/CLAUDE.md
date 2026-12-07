@@ -36,6 +36,10 @@ what was agreed; copy PositiveTribes/kits/requirements.md the day the Opportunit
 - Commit package-lock.json: CI installs with `npm ci`, so dependencies are exactly what was tested.
 - Fake data only in tests, seeds and docs: example.org addresses, made-up names, never rows copied from production.
 - Every new route gets a line in docs/feature-map.md and its smoke list, and a test in test/.
+- One change per pull request: small and self-contained, so it reads in one sitting and reverts cleanly. A refactor and
+  a feature go in separate PRs.
+- Comments say why the code is this way, not who asked for it: "as discussed" or "Dana asked" fails the checks. Who
+  and when go in the commit message or PR.
 - Before calling a change done: `npm test`, `npm run check`, `npm run verify`. CI runs all three on every pull request.
 - Before merging: the security-reviewer agent; before a client sees UI: the design-director (it writes DESIGN.md).
 
