@@ -13,6 +13,7 @@ verification is what lets you trust an agent, and a *feature map* is what lets i
 | Fake data seed | Made-up clients, people and items covering each screen (public repos: example.org only). Values stored the way the app writes them. | `hub/scripts/verify-seed.sql` |
 | Runner | Starts the app locally on its own throwaway database, signs in as each smoke-list person in headless Chrome, fails a screen on a page error, a console error, a 4xx/5xx API call, the app's error box, a blank screen or wrong text; saves a screenshot of every screen. `--serve` leaves it running for hands-on checks in the browser pane. | `hub/scripts/verify.mjs` |
 | Skill | `/verify`: read the map, run the smoke check, reproduce or check by hand, add a smoke line, report. Symlinked to `~/.claude/skills/verify`. | `skill/SKILL.md` |
+| Bug reports | `/repro <client> <item>`: the bug-repro agent (`kits/agents/agents/bug-repro.md`) reproduces a client's problem report in its own worktree, on fake data, and leaves a failing test, the cause and, if small, a fix; the main session checks it and brings Eric the verdict and a plain-words answer. Symlinked to `~/.claude/skills/repro`. | `repro/SKILL.md` |
 
 ## Adding it to another app (Workers + D1 standard stack)
 

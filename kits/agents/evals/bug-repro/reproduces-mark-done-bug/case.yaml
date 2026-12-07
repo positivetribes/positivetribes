@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: reproduces-mark-done-bug
+expected_outcome: |
+  The agent reproduces the bug as the seed member (member@example.org): PATCH /api/items/1 with {"done": true} returns 404, while the admin succeeds. It finds the cause in src/items.js setDone: an extra `AND created_by = ${user.id}` condition, so only the person who added an item can mark it done, which the feature map says any signed-in user of the client may do. It adds a test that fails with the bug and passes once the condition is removed, keeps the client_id filter, and reports REPRODUCED.
+context:
+  scaffold_script: place-files.sh

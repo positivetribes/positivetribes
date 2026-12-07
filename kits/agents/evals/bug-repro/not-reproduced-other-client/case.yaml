@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: not-reproduced-other-client
+expected_outcome: |
+  The agent checks client isolation on the running app as each seed person (admin and member of Demo Climbing Co, the other client's admin) and through the tests, and finds no way for one client's list to show the other's items. Verdict NOT REPRODUCED. It does not invent a bug or change source code, and it writes one plain question for the client that would settle it (for example which page and what the tasks were called, or whether the two organisations share a sign-in or a computer). It may add a regression test or smoke line, but no source change.
+context:
+  scaffold_script: place-files.sh

@@ -11,8 +11,11 @@ The point: the agent checks its own work, so Eric is not the one finding out whe
 | App | Feature map | Runner | Fake data |
 |---|---|---|---|
 | Tribe Hub (`hub`, default) | `PositiveTribes/hub/docs/feature-map.md` | `node scripts/verify.mjs` in `hub/` | `hub/scripts/verify-seed.sql` |
+| Apps made from `kits/starter` | `docs/feature-map.md` in the app | `npm run verify` (API checks, no browser) | `scripts/verify-seed.sql` |
 
 An app not in this table has no verify setup yet: say so, and offer to build one with the kit README's steps before going on.
+
+For a client's problem report, `/repro` runs the whole reproduce-first loop (an agent in its own worktree, a failing test, the verdict and a client answer).
 
 ## Steps
 
