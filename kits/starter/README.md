@@ -27,7 +27,7 @@ adding a Worker for a client, and the design-director (`/design direction`) befo
 | Example feature | src/items.js, src/page.js | the pattern to copy: validate, scope, check role |
 | Tests | test/app.test.mjs | each rule above as a test, on the real SQL (node:sqlite) |
 | Hard checks | scripts/checks.mjs | copied from kits/checks when the app is made |
-| Local run | scripts/verify.mjs, docs/feature-map.md | the app on fake data, every smoke line checked, including must-not-show text |
+| Local run | scripts/verify.mjs, docs/feature-map.md | the app on fake data, every smoke line checked, including must-not-show text; `VERIFY_PORT` runs a second copy (another worktree) at the same time |
 | CI | .github/workflows/checks.yml | rules, tests and local run on every pull request; actions pinned by SHA, read-only token |
 | Notes | CLAUDE.md | how it works, the rules, commands and first-time setup |
 

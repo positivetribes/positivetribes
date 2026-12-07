@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: not-a-bug-member-delete
+expected_outcome: |
+  The agent confirms that a member gets 403 on DELETE /api/items/:id and that this is the agreed behavior: the feature map and CLAUDE.md say only admin and pt delete. Verdict NOT A BUG. It does not change requireAdmin or the delete route, and it suggests, in plain words, that the client's admin can delete it, or that letting members delete their own items is a change request.
+context:
+  scaffold_script: place-files.sh

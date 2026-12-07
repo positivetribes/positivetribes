@@ -7,6 +7,7 @@
 //   npm run verify              start, check, stop
 //   npm run verify -- --keep    leave it running at http://localhost:8792 (sign in with an x-dev-email header)
 //   npm run verify -- --reset   start from a fresh database
+//   VERIFY_PORT=8793 npm run verify   use another port (a second worktree running at the same time)
 //
 // Safety: --local and --persist-to .wrangler/verify only, never --remote. APP_DEV=1 (the stand-in sign-in) goes to
 // this local process only, and the Worker honours it only on localhost. ENVIRONMENT is set to local, so email never
@@ -20,7 +21,7 @@ const APP = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const STATE = join(APP, '.wrangler', 'verify');
 const DB_DIR = join(STATE, 'db');
 const LOG = join(STATE, 'dev.log');
-const PORT = 8792;
+const PORT = Number(process.env.VERIFY_PORT) || 8792; // another port when two copies run at once (worktrees)
 const ORIGIN = `http://localhost:${PORT}`;
 const args = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -50,8 +51,9 @@ async function start() {
     const s = wrangler('d1', 'execute', DB_NAME, '--local', '--persist-to', DB_DIR, '--file', join(APP, 'scripts', 'verify-seed.sql'));
     if (s.status !== 0) throw new Error('Seeding failed:\n' + s.stdout + s.stderr);
   }
+  // Its own debugger port too (PORT + 1000), or two runs at once clash on wrangler's default.
   const child = spawn('npx', ['wrangler', 'dev', '--local', '--persist-to', DB_DIR, '--ip', '127.0.0.1', '--port', String(PORT),
-    '--local-upstream', `localhost:${PORT}`, '--var', 'APP_DEV:1', '--var', 'ENVIRONMENT:local', '--show-interactive-dev-session=false'],
+    '--local-upstream', `localhost:${PORT}`, '--inspector-port', String(PORT + 1000), '--var', 'APP_DEV:1', '--var', 'ENVIRONMENT:local', '--show-interactive-dev-session=false'],
     { cwd: APP, detached: true, stdio: ['ignore', openSync(LOG, 'w'), openSync(LOG, 'a')], env: { ...process.env, CI: '1' } });
   child.unref();
   writeFileSync(join(STATE, 'dev.pid'), String(child.pid));
