@@ -68,4 +68,6 @@ and Gmail, Drive and triggers are built in. A Worker would need a long-lived Gma
   real receipt, add the sender to `ALLOWED_SENDERS` and remove the label.
 - **Not handled:** receipts older than 14 days, later replies in a thread already filed, more than 20 new threads in one hour (the rest wait for the next run),
   and anything that doesn't match `QUERY`. Forward those to the plus address.
+- **Claude's QuickBooks plugin is a manual fallback only:** this kit files receipts. Use the plugin just to attach
+  a receipt the kit missed (paid personally, not emailed), with Eric's OK, so QuickBooks never gets the same receipt twice.
 - **Stop it:** delete the trigger (Triggers, clock icon) or the project.
