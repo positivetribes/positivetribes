@@ -16,11 +16,11 @@ function setup({ plan = true, contact = 3 } = {}) {
     INSERT INTO clients (slug, name, salesforce_account_id) VALUES ('uep', 'UEP', '${ACCOUNT}'), ('safe', 'Sober AF', '001Pr00000yyXUuIAM');
     INSERT INTO projects (client_id, slug, name, phase, salesforce_opportunity_id) VALUES (1, 'scheduler', 'Scheduler', 'build', '${OPP}'), (2, 'chapters', 'Chapters', 'build', '');
     INSERT INTO users (email, name, role, client_id) VALUES
-      ('molly@uep.org', 'Molly', 'ed', 1), ('sam@uep.org', 'Sam', 'staff', 1), ('kim@uep.org', 'Kim', 'staff', 1),
-      ('eric@positivetribes.org', 'Eric', 'pt', NULL), ('dana@safe.org', 'Dana', 'ed', 2);
+      ('director@example.org', 'Morgan', 'ed', 1), ('staff@example.org', 'Sam', 'staff', 1), ('contact@example.org', 'Kim', 'staff', 1),
+      ('eric@positivetribes.org', 'Eric', 'pt', NULL), ('dana@example.net', 'Dana', 'ed', 2);
     INSERT INTO items (client_id, project_id, kind, title, details, tier, phase, position, added_by) VALUES
-      (1, 1, 'change', 'Leads add a climber', '', 'must', 'review', 1, 'Molly'),
-      (1, 1, 'change', 'Paper waiver', '', 'nice', 'review', 1, 'Molly'),
+      (1, 1, 'change', 'Leads add a climber', '', 'must', 'review', 1, 'Morgan'),
+      (1, 1, 'change', 'Paper waiver', '', 'nice', 'review', 1, 'Morgan'),
       (1, 1, 'problem', 'A broken button', '', 'nice', 'full', 1, 'Sam'),
       (2, 2, 'change', 'Their change', '', 'nice', 'review', 1, 'Dana');
   `);
@@ -77,7 +77,7 @@ test('who may decide: the director and the named contact; never staff, never Pos
 
 test('only Positive Tribes estimates, only suggested changes, and a client cannot see a draft', async () => {
   const { call, estimate, PT, row } = setup();
-  assert.equal((await call('molly@uep.org', 'admin/items/1/estimate', 'PUT', { hours: 3 })).status, 404, 'the command center does not exist for clients');
+  assert.equal((await call('director@example.org', 'admin/items/1/estimate', 'PUT', { hours: 3 })).status, 404, 'the command center does not exist for clients');
   assert.equal((await estimate(3, 2)).status, 409, 'not a problem');
   assert.equal((await estimate(1, 1.25)).status, 400);
   const draft = await estimate(1, 3, { schedule_note: 'Adds about a week', scope_note: 'Not in the signed scope' });
@@ -85,7 +85,7 @@ test('only Positive Tribes estimates, only suggested changes, and a client canno
   assert.equal(draft.body.estimate.price_label, '$150');
   assert.equal(draft.body.estimate.credits, 6);
   assert.equal(row(1).status, 'draft');
-  const forClient = (await call('molly@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1);
+  const forClient = (await call('director@example.org', 'c/uep/items')).body.items.find(i => i.id === 1);
   assert.equal(forClient.estimate, null, 'drafts are Positive Tribes\' alone');
   const forPt = (await call(PT, 'c/uep/items')).body.items.find(i => i.id === 1);
   assert.equal(forPt.estimate.status, 'draft');
@@ -97,9 +97,9 @@ test('sending tells the client; everyone on the hub sees the price, only the dir
   assert.equal(r.status, 200);
   assert.equal(events('estimate_offered').length, 1);
   assert.equal(events('estimate_offered')[0].detail, 'About 3 hours · $150');
-  const molly = (await call('molly@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
-  const sam = (await call('sam@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
-  const kim = (await call('kim@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  const molly = (await call('director@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  const sam = (await call('staff@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  const kim = (await call('contact@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
   assert.equal(molly.price_label, '$150');
   assert.equal(sam.price_label, '$150');
   assert.equal(molly.can_decide, true);
@@ -107,15 +107,15 @@ test('sending tells the client; everyone on the hub sees the price, only the dir
   assert.equal(kim.can_decide, true, 'kim is user 3, the named contact');
   assert.equal(molly.rate_label, undefined, 'the rate and Salesforce details are Positive Tribes\'');
   assert.equal(molly.sf_error, undefined);
-  const bell = (await call('sam@uep.org', 'notifications')).body.items.find(i => i.action === 'estimate_offered');
+  const bell = (await call('staff@example.org', 'notifications')).body.items.find(i => i.action === 'estimate_offered');
   assert.equal(bell.detail, 'About 3 hours · $150');
-  assert.equal((await call('dana@safe.org', 'c/uep/items')).status, 404, 'another client sees nothing');
+  assert.equal((await call('dana@example.net', 'c/uep/items')).status, 404, 'another client sees nothing');
 });
 
 test('add it now: the item moves into the build, one Task is not created without Salesforce, and the bell tells Positive Tribes', async () => {
   const { call, sent, decide, row, item, events } = setup();
   await sent();
-  const r = await decide('molly@uep.org', 1, 'now');
+  const r = await decide('director@example.org', 1, 'now');
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(row(1).status, 'approved_now');
   assert.equal(row(1).decided_version, 1);
@@ -124,8 +124,8 @@ test('add it now: the item moves into the build, one Task is not created without
   assert.equal(item(1).tier, 'must');
   assert.equal(events('estimate_decided').length, 1);
   assert.equal(events('estimate_decided')[0].detail, 'Added to the build · 3 hours · $150');
-  assert.equal(events('estimate_decided')[0].actor_email, 'molly@uep.org');
-  assert.equal(r.body.items.find(i => i.id === 1).estimate.decided_by, 'Molly');
+  assert.equal(events('estimate_decided')[0].actor_email, 'director@example.org');
+  assert.equal(r.body.items.find(i => i.id === 1).estimate.decided_by, 'Morgan');
   // Positive Tribes' inbox picks up the client's event.
   const inbox = (await call('eric@positivetribes.org', 'admin/inbox')).body;
   assert.ok(inbox.items.some(i => i.action === 'estimate_decided' && i.itemId === 1));
@@ -134,61 +134,61 @@ test('add it now: the item moves into the build, one Task is not created without
 test('after launch needs a care plan and 2 hours or less; larger changes are better added now', async () => {
   const a = setup();
   await a.sent(1, 2);
-  assert.equal((await a.call('molly@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate.later_ok, true);
-  assert.equal((await a.decide('molly@uep.org', 1, 'later')).status, 200);
+  assert.equal((await a.call('director@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate.later_ok, true);
+  assert.equal((await a.decide('director@example.org', 1, 'later')).status, 200);
   assert.equal(a.item(1).phase, 'later');
   assert.equal(a.row(1).status, 'approved_later');
   assert.equal(a.events('estimate_decided')[0].detail, 'After launch · 2 hours · 4 credits');
 
   const big = setup();
   await big.sent(1, 2.5);
-  const view = (await big.call('molly@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  const view = (await big.call('director@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
   assert.equal(view.later_ok, false);
   assert.match(view.later_note, /better added now/);
-  assert.equal((await big.decide('molly@uep.org', 1, 'later')).status, 409);
+  assert.equal((await big.decide('director@example.org', 1, 'later')).status, 409);
   assert.equal(big.row(1).status, 'offered', 'nothing changed');
 
   const none = setup({ plan: false });
   await none.sent(1, 1);
-  assert.equal((await none.call('molly@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate.later_ok, false);
-  assert.equal((await none.decide('molly@uep.org', 1, 'later')).status, 409);
-  assert.equal((await none.decide('molly@uep.org', 1, 'now')).status, 200, 'a director needs no care plan to add it now');
+  assert.equal((await none.call('director@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate.later_ok, false);
+  assert.equal((await none.decide('director@example.org', 1, 'later')).status, 409);
+  assert.equal((await none.decide('director@example.org', 1, 'now')).status, 200, 'a director needs no care plan to add it now');
 });
 
 test('not now keeps it on the wishlist: a must have becomes an idea, a nice to have stays', async () => {
   const { sent, decide, item, row } = setup();
   await sent(1, 3);
-  assert.equal((await decide('molly@uep.org', 1, 'not_now')).status, 200);
+  assert.equal((await decide('director@example.org', 1, 'not_now')).status, 200);
   assert.equal(item(1).tier, 'idea');
   assert.equal(item(1).status, 'planned');
   assert.equal(item(1).phase, 'review', 'phase unchanged');
   assert.equal(item(1).done, 0);
   assert.equal(row(1).status, 'not_now');
   await sent(2, 1);
-  assert.equal((await decide('molly@uep.org', 2, 'not_now')).status, 200);
+  assert.equal((await decide('director@example.org', 2, 'not_now')).status, 200);
   assert.equal(item(2).tier, 'nice');
 });
 
 test('nobody else can decide: staff, other clients, Positive Tribes, other sites, bad input', async () => {
   const { call, sent, decide, row } = setup({ contact: null });
   await sent();
-  assert.equal((await decide('sam@uep.org', 1, 'now')).status, 403, 'staff');
+  assert.equal((await decide('staff@example.org', 1, 'now')).status, 403, 'staff');
   assert.equal((await decide('eric@positivetribes.org', 1, 'now')).status, 403, 'Positive Tribes never decides');
-  assert.equal((await decide('dana@safe.org', 1, 'now')).status, 404, 'another client');
-  assert.equal((await decide('dana@safe.org', 1, 'now', 1, 'safe')).status, 404, 'their own slug cannot reach our item');
-  assert.equal((await call('molly@uep.org', 'c/uep/items/1/estimate/decide', 'POST', { choice: 'now', version: 1 }, { origin: 'https://evil.example' })).status, 403);
-  assert.equal((await decide('molly@uep.org', 1, 'free')).status, 400);
-  assert.equal((await decide('molly@uep.org', 1, 'now', '1')).status, 400);
-  assert.equal((await call('molly@uep.org', 'c/uep/items/1/estimate/decide', 'GET')).status, 404);
+  assert.equal((await decide('dana@example.net', 1, 'now')).status, 404, 'another client');
+  assert.equal((await decide('dana@example.net', 1, 'now', 1, 'safe')).status, 404, 'their own slug cannot reach our item');
+  assert.equal((await call('director@example.org', 'c/uep/items/1/estimate/decide', 'POST', { choice: 'now', version: 1 }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await decide('director@example.org', 1, 'free')).status, 400);
+  assert.equal((await decide('director@example.org', 1, 'now', '1')).status, 400);
+  assert.equal((await call('director@example.org', 'c/uep/items/1/estimate/decide', 'GET')).status, 404);
   assert.equal(row(1).status, 'offered', 'still waiting');
 });
 
 test('a second decision, or one on a re-estimated number, is refused', async () => {
   const { call, estimate, offer, sent, decide, row, events } = setup();
   await sent(1, 3);
-  assert.equal((await decide('molly@uep.org', 1, 'now')).status, 200);
-  assert.equal((await decide('molly@uep.org', 1, 'now')).status, 409);
-  assert.equal((await decide('molly@uep.org', 1, 'not_now')).status, 409);
+  assert.equal((await decide('director@example.org', 1, 'now')).status, 200);
+  assert.equal((await decide('director@example.org', 1, 'now')).status, 409);
+  assert.equal((await decide('director@example.org', 1, 'not_now')).status, 409);
   assert.equal(events('estimate_decided').length, 1, 'one decision, one event');
   assert.equal((await estimate(1, 5)).status, 409, 'an approved estimate cannot be changed');
 
@@ -197,18 +197,18 @@ test('a second decision, or one on a re-estimated number, is refused', async () 
   await stale.estimate(1, 6);
   assert.equal(stale.row(1).version, 2);
   assert.equal(stale.row(1).status, 'draft', 'a new number goes back to a draft');
-  assert.equal((await stale.decide('molly@uep.org', 1, 'now', 1)).status, 404, 'a draft has nothing to decide');
+  assert.equal((await stale.decide('director@example.org', 1, 'now', 1)).status, 404, 'a draft has nothing to decide');
   await stale.offer(1);
-  assert.equal((await stale.decide('molly@uep.org', 1, 'now', 1)).status, 409, 'the old version is refused');
+  assert.equal((await stale.decide('director@example.org', 1, 'now', 1)).status, 409, 'the old version is refused');
   assert.equal(stale.row(1).status, 'offered');
-  assert.equal((await stale.decide('molly@uep.org', 1, 'now', 2)).status, 200);
+  assert.equal((await stale.decide('director@example.org', 1, 'now', 2)).status, 200);
   assert.equal(stale.row(1).price_cents, 30000);
 });
 
 test('the guarded update and the table checks refuse a repeat or an impossible estimate', async () => {
   const { sqlite, sent, decide } = setup();
   await sent();
-  await decide('molly@uep.org', 1, 'now');
+  await decide('director@example.org', 1, 'now');
   const done = sqlite.prepare("UPDATE items SET phase = 'review' WHERE id = 1").run();
   assert.equal(done.changes, 1);
   // The guarded update (status = 'offered') finds nothing to change.
@@ -231,7 +231,7 @@ test('the rate is per client and each sent estimate keeps its own copy', async (
   assert.equal((await call(PT, 'admin/clients/1/rate', 'PUT', { rate: -1 })).status, 400);
   assert.equal((await call(PT, 'admin/clients/1/rate', 'PUT', { rate: 5000 })).status, 400);
   assert.equal((await call(PT, 'admin/clients/99/rate', 'PUT', { rate: 50 })).status, 404);
-  assert.equal((await call('molly@uep.org', 'admin/clients/1/rate', 'PUT', { rate: 1 })).status, 404);
+  assert.equal((await call('director@example.org', 'admin/clients/1/rate', 'PUT', { rate: 1 })).status, 404);
 });
 
 test('Positive Tribes can withdraw, and the Today list shows what waits and what to handle', async () => {
@@ -243,9 +243,9 @@ test('Positive Tribes can withdraw, and the Today list shows what waits and what
   assert.deepEqual(list.waiting.map(r => r.item_id).sort(), [1, 2]);
   assert.equal(list.waiting[0].price_label, '$150');
   await call(PT, 'admin/items/2/estimate/withdraw', 'POST', {});
-  assert.equal((await call('molly@uep.org', 'c/uep/items')).body.items.find(i => i.id === 2).estimate, null, 'withdrawn is gone for the client');
-  assert.equal((await decide('molly@uep.org', 2, 'now')).status, 404);
-  await decide('molly@uep.org', 1, 'now');
+  assert.equal((await call('director@example.org', 'c/uep/items')).body.items.find(i => i.id === 2).estimate, null, 'withdrawn is gone for the client');
+  assert.equal((await decide('director@example.org', 2, 'now')).status, 404);
+  await decide('director@example.org', 1, 'now');
   list = (await call(PT, 'admin/estimates')).body;
   assert.deepEqual([list.waiting.length, list.toHandle.map(r => r.item_id)], [0, [1]]);
   assert.equal((await call(PT, 'admin/items/1/estimate/handled', 'POST', {})).status, 200);
@@ -254,7 +254,7 @@ test('Positive Tribes can withdraw, and the Today list shows what waits and what
 
 test('an approved estimate is handled by itself once its item is Built, Not doing or done (migration 0049)', async () => {
   const { sqlite, call, sent, decide, PT, row } = setup();
-  for (const id of [1, 2]) { await sent(id, 1); await decide('molly@uep.org', id, 'now'); }
+  for (const id of [1, 2]) { await sent(id, 1); await decide('director@example.org', id, 'now'); }
   assert.deepEqual((await call(PT, 'admin/estimates')).body.toHandle.map(r => r.item_id).sort(), [1, 2]);
   sqlite.exec("UPDATE items SET tier = 'nice' WHERE id = 1");
   assert.equal(row(1).handled_at, null, 'other edits leave it');
@@ -269,7 +269,7 @@ test('an approved estimate is handled by itself once its item is Built, Not doin
 
 test('a release reaching UAT handles the approved estimates it flips to Built', async () => {
   const { sqlite, sent, decide, row } = setup();
-  await sent(1, 1); await decide('molly@uep.org', 1, 'now');
+  await sent(1, 1); await decide('director@example.org', 1, 'now');
   sqlite.exec("INSERT INTO releases (client_id, project_id, number, name, stage) VALUES (1, 1, 4, 'Phase 4', 'building')");
   const rel = sqlite.prepare('SELECT id FROM releases ORDER BY id DESC LIMIT 1').get().id;
   sqlite.exec(`UPDATE items SET status = 'planned', release_id = ${rel} WHERE id = 1`);
@@ -299,7 +299,7 @@ test('approving creates one Salesforce Task on the project\'s Opportunity, and n
   sfEnv(env);
   const calls = withSalesforce(t, u => u.includes('/oauth2/token') ? ok({ access_token: 'x', instance_url: 'https://sf.example' }) : ok({ id: '00TPr0000181mxGMAQ' }));
   await sent(1, 3);
-  assert.equal((await decide('molly@uep.org', 1, 'now')).status, 200);
+  assert.equal((await decide('director@example.org', 1, 'now')).status, 200);
   const post = calls.find(c => c.url.endsWith('/sobjects/Task'));
   const task = JSON.parse(post.body);
   assert.equal(task.WhatId, OPP);
@@ -308,7 +308,7 @@ test('approving creates one Salesforce Task on the project\'s Opportunity, and n
   assert.doesNotMatch(JSON.stringify(task), /molly@|balance/i);
   assert.equal(row(1).sf_task_id, '00TPr0000181mxGMAQ');
   await sent(2, 1);
-  await decide('molly@uep.org', 2, 'not_now');
+  await decide('director@example.org', 2, 'not_now');
   assert.equal(calls.filter(c => c.url.endsWith('/sobjects/Task')).length, 1);
 });
 
@@ -318,7 +318,7 @@ test('a donated change\'s Salesforce Task says schedule it, no invoice', async t
   const calls = withSalesforce(t, u => u.includes('/oauth2/token') ? ok({ access_token: 'x', instance_url: 'https://sf.example' }) : ok({ id: '00TPr0000181mxGMAQ' }));
   await estimate(1, 1, { donated: true });
   await offer(1);
-  await decide('molly@uep.org', 1, 'now');
+  await decide('director@example.org', 1, 'now');
   const task = JSON.parse(calls.find(c => c.url.endsWith('/sobjects/Task')).body);
   assert.match(task.Subject, /\(1 hour, donated, \$50 value\)/);
   assert.match(task.Description, /no invoice/);
@@ -332,12 +332,12 @@ test('a Salesforce failure keeps the decision, records why, and can be retried',
     : down ? new Response(JSON.stringify([{ message: 'boom' }]), { status: 500 }) : ok({ id: '00TPr0000181mxGMAQ' }));
   const origError = console.error; console.error = () => {}; t.after(() => { console.error = origError; });
   await sent(1, 3);
-  assert.equal((await decide('molly@uep.org', 1, 'now')).status, 200, 'the client\'s decision stands');
+  assert.equal((await decide('director@example.org', 1, 'now')).status, 200, 'the client\'s decision stands');
   assert.equal(row(1).status, 'approved_now');
   assert.equal(row(1).sf_task_id, '');
   assert.match(row(1).sf_error, /sf_500/);
   assert.equal((await call(PT, 'admin/estimates')).body.taskFailed.length, 1);
-  assert.equal((await call('molly@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate.sf_error, undefined);
+  assert.equal((await call('director@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate.sf_error, undefined);
   down = false;
   assert.equal((await call(PT, 'admin/items/1/estimate/retry-task', 'POST', {})).body.result, 'created');
   assert.equal(row(1).sf_error, '');
@@ -350,7 +350,7 @@ test('a preview host never writes Salesforce Tasks', async t => {
   env.SF_TASK_SYNC_HOST = 'hub.positivetribes.org';
   const calls = withSalesforce(t, () => { throw new Error('should not be called'); });
   await sent();
-  assert.equal((await decide('molly@uep.org', 1, 'now')).status, 200);
+  assert.equal((await decide('director@example.org', 1, 'now')).status, 200);
   assert.equal(calls.length, 0);
 });
 
@@ -362,13 +362,13 @@ test('a donated estimate shows its value as donated, offers no after-launch, and
   assert.equal((await estimate(1, 1, { donated: true })).status, 201);
   await offer(1);
   assert.equal(events('estimate_offered')[0].detail, 'About 1 hour · donated ($50 value)');
-  const molly = (await call('molly@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  const molly = (await call('director@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
   assert.equal(molly.donated, true);
   assert.equal(molly.price_label, '$50', 'the value, not a charge');
   assert.equal(molly.later_ok, false, 'nothing to put off to the care plan');
-  assert.equal((await decide('molly@uep.org', 1, 'later')).status, 409);
+  assert.equal((await decide('director@example.org', 1, 'later')).status, 409);
   assert.deepEqual(await donatedTotals(env.DB), [], 'offered is not donated yet');
-  assert.equal((await decide('molly@uep.org', 1, 'now')).status, 200);
+  assert.equal((await decide('director@example.org', 1, 'now')).status, 200);
   assert.equal(row(1).status, 'approved_now');
   assert.equal(item(1).phase, 'full');
   assert.equal(events('estimate_decided')[0].detail, 'Added to the build · 1 hour · donated ($50 value)');
@@ -384,7 +384,7 @@ test('re-estimating can turn a donation on or off; not now and withdrawn never c
   assert.equal(row(1).donated, 0, 'leaving it out means charged');
   await estimate(1, 2, { donated: true });
   await offer(1);
-  await decide('molly@uep.org', 1, 'not_now', 3);
+  await decide('director@example.org', 1, 'not_now', 3);
   await estimate(2, 1, { donated: true });
   await offer(2);
   await call(PT, 'admin/items/2/estimate/withdraw', 'POST', {});
@@ -394,18 +394,18 @@ test('re-estimating can turn a donation on or off; not now and withdrawn never c
 test('donated time: only Positive Tribes logs it, any item, everyone on the hub sees it, and it is totalled by year', async () => {
   const { env, sqlite, call, events, PT } = setup();
   const log = (who, id, payload) => call(who, `admin/items/${id}/donated-time`, 'POST', payload);
-  assert.equal((await log('molly@uep.org', 3, { hours: 1 })).status, 404, 'clients cannot reach the command center');
+  assert.equal((await log('director@example.org', 3, { hours: 1 })).status, 404, 'clients cannot reach the command center');
   assert.equal((await log(PT, 3, { hours: 0.25 })).status, 400);
   assert.equal((await log(PT, 999, { hours: 1 })).status, 404);
   assert.equal((await log(PT, 3, { hours: 1.5, note: 'Matching-gift prompt' })).status, 201, 'a problem fix counts too');
   assert.equal((await log(PT, 4, { hours: 1 })).status, 201, 'another client');
   assert.equal(events('donated_time')[0].detail, '1.5 hours donated ($75 value)');
-  const sam = (await call('sam@uep.org', 'c/uep/items')).body.items.find(i => i.id === 3);
+  const sam = (await call('staff@example.org', 'c/uep/items')).body.items.find(i => i.id === 3);
   assert.deepEqual(sam.donated_time.map(d => [d.hours_label, d.value_label, d.note, d.created_by]), [['1.5 hours', '$75', 'Matching-gift prompt', undefined]]);
-  assert.equal((await call('sam@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).donated_time.length, 0);
-  assert.equal((await call('dana@safe.org', 'c/safe/items')).body.items.find(i => i.id === 4).donated_time.length, 1);
-  assert.ok(!(await call('dana@safe.org', 'c/safe/items')).body.items.some(i => i.id === 3), 'no other client\'s time');
-  const bell = (await call('sam@uep.org', 'notifications')).body.items.find(i => i.action === 'donated_time');
+  assert.equal((await call('staff@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).donated_time.length, 0);
+  assert.equal((await call('dana@example.net', 'c/safe/items')).body.items.find(i => i.id === 4).donated_time.length, 1);
+  assert.ok(!(await call('dana@example.net', 'c/safe/items')).body.items.some(i => i.id === 3), 'no other client\'s time');
+  const bell = (await call('staff@example.org', 'notifications')).body.items.find(i => i.action === 'donated_time');
   assert.equal(bell.detail, '1.5 hours donated ($75 value)');
   let totals = await donatedTotals(env.DB);
   assert.deepEqual(totals.map(t => [t.slug, t.value_label]), [['uep', '$75'], ['safe', '$50']]);
@@ -413,7 +413,7 @@ test('donated time: only Positive Tribes logs it, any item, everyone on the hub 
   totals = await donatedTotals(env.DB, '2026-01-01');
   assert.deepEqual(totals.map(t => t.slug), ['uep'], 'last year is left out');
   const id = sqlite.prepare('SELECT id FROM donated_time WHERE item_id = 3').get().id;
-  assert.equal((await call('molly@uep.org', `admin/donated-time/${id}`, 'DELETE')).status, 404);
+  assert.equal((await call('director@example.org', `admin/donated-time/${id}`, 'DELETE')).status, 404);
   assert.equal((await call(PT, `admin/donated-time/${id}`, 'DELETE')).status, 200);
   assert.equal((await call(PT, `admin/donated-time/${id}`, 'DELETE')).status, 404);
 });
@@ -424,7 +424,7 @@ test('an item with an approved estimate or donated time stays on record; one wit
   assert.equal((await call(PT, 'c/uep/items/2', 'DELETE')).status, 200, JSON.stringify((await call(PT, 'c/uep/items')).body.error || ''));
   assert.equal(row(2), undefined, 'its draft goes with it');
   await sent(1, 1);
-  await decide('molly@uep.org', 1, 'now');
+  await decide('director@example.org', 1, 'now');
   assert.equal((await call(PT, 'c/uep/items/1', 'DELETE')).status, 409);
   await call(PT, 'admin/items/3/donated-time', 'POST', { hours: 1 });
   assert.equal((await call(PT, 'c/uep/items/3', 'DELETE')).status, 409);
@@ -433,23 +433,23 @@ test('an item with an approved estimate or donated time stays on record; one wit
 test('"Preview as" knows who gets the estimate buttons, and only Positive Tribes gets the list', async () => {
   const { call, PT } = setup();
   const people = (await call(PT, 'c/uep/people')).body.people;
-  assert.deepEqual(people.map(p => [p.name, p.decides]), [['Molly', true], ['Kim', true], ['Sam', false]]);
+  assert.deepEqual(people.map(p => [p.name, p.decides]), [['Morgan', true], ['Kim', true], ['Sam', false]]);
   assert.ok(people.every(p => p.id === undefined), 'no user ids leave the server');
-  assert.equal((await call('molly@uep.org', 'c/uep/people')).status, 404);
+  assert.equal((await call('director@example.org', 'c/uep/people')).status, 404);
 });
 
 test('while an estimate waits, the client cannot close it, change its phase or move it; Positive Tribes still can', async () => {
   const { call, sent, decide, item, PT } = setup();
   await sent(1, 3);
-  for (const [who, change] of [['molly@uep.org', { done: true }], ['sam@uep.org', { phase: 'full' }], ['molly@uep.org', { phase: 'later' }]]) {
+  for (const [who, change] of [['director@example.org', { done: true }], ['staff@example.org', { phase: 'full' }], ['director@example.org', { phase: 'later' }]]) {
     assert.equal((await call(who, 'c/uep/items/1', 'PATCH', change)).status, 409, JSON.stringify(change));
   }
   assert.equal(item(1).done, 0);
   assert.equal(item(1).phase, 'review');
-  assert.equal((await call('molly@uep.org', 'c/uep/items/1', 'PATCH', { tier: 'nice', title: 'Leads add a climber by link' })).status, 200, 'priority and wording are fine');
+  assert.equal((await call('director@example.org', 'c/uep/items/1', 'PATCH', { tier: 'nice', title: 'Leads add a climber by link' })).status, 200, 'priority and wording are fine');
   assert.equal((await call(PT, 'c/uep/items/1', 'PATCH', { phase: 'later' })).status, 200, 'Positive Tribes keeps every control');
-  await decide('molly@uep.org', 1, 'not_now');
-  assert.equal((await call('molly@uep.org', 'c/uep/items/1', 'PATCH', { done: true })).status, 200, 'decided, so the lock is gone');
+  await decide('director@example.org', 1, 'not_now');
+  assert.equal((await call('director@example.org', 'c/uep/items/1', 'PATCH', { done: true })).status, 200, 'decided, so the lock is gone');
 });
 
 test('a breakdown sets the hours, everyone on the hub can read it once sent, and bad lines are refused', async () => {
@@ -460,9 +460,9 @@ test('a breakdown sets the hours, everyone on the hub can read it once sent, and
   assert.equal(row(1).minutes, 240, 'the lines win over the single number');
   assert.equal(r.body.estimate.price_label, '$200');
   assert.deepEqual(r.body.estimate.lines.map(l => [l.label, l.hours_label]), [['Leads flag a possible duplicate', '1.5 hours'], ['Staff review and merge', '2 hours'], ['Testing', '30 minutes']]);
-  assert.equal((await call('sam@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate, null, 'a draft breakdown is Positive Tribes\' alone');
+  assert.equal((await call('staff@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate, null, 'a draft breakdown is Positive Tribes\' alone');
   await offer(1);
-  const sam = (await call('sam@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  const sam = (await call('staff@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
   assert.equal(sam.lines.length, 3);
   for (const bad of [
     { lines: 'x' }, { lines: [{ label: '', hours: 1 }] }, { lines: [{ label: 'A', hours: 0.25 }] }, { lines: [{ label: 'x'.repeat(121), hours: 1 }] },
@@ -482,12 +482,12 @@ test('Patch is never given an estimate', () => {
 test('a change covered by the agreement: only Positive Tribes marks it, it carries no estimate, and bad IDs are refused', async () => {
   const { call, estimate, item, events, PT } = setup();
   const mark = (who, ref) => call(who, 'c/uep/items/1', 'PATCH', { agreement_ref: ref });
-  assert.equal((await mark('molly@uep.org', 'F7')).status, 403);
+  assert.equal((await mark('director@example.org', 'F7')).status, 403);
   assert.equal((await mark(PT, 'seven')).status, 400);
   assert.equal((await mark(PT, 'f7,r12')).status, 200);
   assert.equal(item(1).agreement_ref, 'F7, R12');
   assert.match(events('covered').at(-1).detail, /In the agreement: F7, R12/);
-  const listed = (await call('molly@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1);
+  const listed = (await call('director@example.org', 'c/uep/items')).body.items.find(i => i.id === 1);
   assert.equal(listed.agreement_ref, 'F7, R12');
   const refused = await estimate(1, 2);
   assert.equal(refused.status, 409);
@@ -505,7 +505,7 @@ test('a change covered by the agreement: only Positive Tribes marks it, it carri
 test('a change that needs a proposal: only Positive Tribes sets it, it blocks an estimate, and clients only see a visible linked document', async () => {
   const { call, estimate, item, events, sqlite, PT } = setup();
   const mark = (who, body) => call(who, 'c/uep/items/1', 'PATCH', body);
-  assert.equal((await mark('molly@uep.org', { proposal_state: 'planned' })).status, 403);
+  assert.equal((await mark('director@example.org', { proposal_state: 'planned' })).status, 403);
   assert.equal((await mark(PT, { proposal_state: 'soon' })).status, 400);
   assert.equal((await mark(PT, { proposal_state: 'planned' })).status, 200);
   assert.equal(item(1).proposal_state, 'planned');
@@ -521,10 +521,10 @@ test('a change that needs a proposal: only Positive Tribes sets it, it blocks an
   assert.equal((await mark(PT, { proposal_state: 'sent', proposal_document_id: 900 })).status, 200);
   const seen = who => call(who, 'c/uep/items').then(r => r.body.items.find(i => i.id === 1));
   assert.equal((await seen(PT)).proposal_doc.title, 'VOMO proposal');
-  assert.equal((await seen('molly@uep.org')).proposal_doc, null);
-  assert.equal((await seen('molly@uep.org')).proposal_state, 'sent');
+  assert.equal((await seen('director@example.org')).proposal_doc, null);
+  assert.equal((await seen('director@example.org')).proposal_state, 'sent');
   sqlite.exec('UPDATE documents SET visible = 1 WHERE id = 900');
-  assert.equal((await seen('molly@uep.org')).proposal_doc.url, 'https://example.org/p');
+  assert.equal((await seen('director@example.org')).proposal_doc.url, 'https://example.org/p');
   // Covered by the agreement and needing a proposal exclude each other; clearing removes the link.
   assert.equal((await mark(PT, { agreement_ref: 'F7' })).status, 409);
   assert.equal((await mark(PT, { proposal_state: '' })).status, 200);
@@ -537,9 +537,9 @@ test('the Donated page lists every donation with client, project and item, for P
   const { estimate, offer, decide, call, PT } = setup();
   await estimate(1, 1, { donated: true });
   await offer(1);
-  await decide('molly@uep.org', 1, 'now');
+  await decide('director@example.org', 1, 'now');
   await call(PT, 'admin/items/3/donated-time', 'POST', { hours: 1.5, note: 'Matching-gift prompt' });
-  assert.equal((await call('molly@uep.org', 'admin/donated')).status, 404, 'clients cannot reach it');
+  assert.equal((await call('director@example.org', 'admin/donated')).status, 404, 'clients cannot reach it');
   const { rows } = (await call(PT, 'admin/donated')).body;
   assert.deepEqual(rows.map(r => [r.slug, r.item_id, r.source, r.minutes, r.value_cents]).sort((a, b) => a[1] - b[1]),
     [['uep', 1, 'change', 60, 5000], ['uep', 3, 'time', 90, 7500]]);
@@ -596,8 +596,8 @@ test('pick list: optional lines, notes and needs are saved; needs must point at 
 test('pick list: the client sees every part\'s price; only the director gets to pick, and the bell says it is a pick list', async () => {
   const { call, events } = await pickSetup();
   assert.equal(events('estimate_offered')[0].detail, 'Pick what you want: 4 optional parts · up to 9 hours · up to $450');
-  const molly = (await call('molly@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
-  const sam = (await call('sam@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  const molly = (await call('director@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  const sam = (await call('staff@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
   assert.equal(molly.can_decide, true);
   assert.equal(sam.can_decide, false);
   assert.deepEqual(sam.lines.map(l => l.price_label), ['$150', '$100', '$150', '$50'], 'everyone on the hub sees prices');
@@ -608,7 +608,7 @@ test('pick list: the client sees every part\'s price; only the director gets to 
 
 test('pick list: the server works out the total from the ticked lines and ignores any total the page sends', async () => {
   const { call, row, item, events } = await pickSetup();
-  const r = await call('molly@uep.org', 'c/uep/items/1/estimate/decide', 'POST', { choice: 'now', version: 1, lines: [0, 3], total: 1, price_cents: 1, minutes: 30 });
+  const r = await call('director@example.org', 'c/uep/items/1/estimate/decide', 'POST', { choice: 'now', version: 1, lines: [0, 3], total: 1, price_cents: 1, minutes: 30 });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const e = row(1);
   assert.equal(e.status, 'approved_now');
@@ -634,7 +634,7 @@ test('pick list: the server works out the total from the ticked lines and ignore
 test('pick list: a pick that leaves out a needed line, names no lines, or names a line that is not there is refused', async () => {
   const { pick, row } = await pickSetup();
   const refused = async (picked, status, pattern) => {
-    const r = await pick('molly@uep.org', 'now', picked);
+    const r = await pick('director@example.org', 'now', picked);
     assert.equal(r.status, status, JSON.stringify(picked));
     if (pattern) assert.match(r.body.error, pattern);
   };
@@ -650,7 +650,7 @@ test('pick list: a pick that leaves out a needed line, names no lines, or names 
   assert.equal(row(1).status, 'offered', 'nothing was decided');
   assert.equal(row(1).chosen_minutes, null);
   // Not now needs no pick.
-  assert.equal((await pick('molly@uep.org', 'not_now')).status, 200);
+  assert.equal((await pick('director@example.org', 'not_now')).status, 200);
   assert.equal(row(1).status, 'not_now');
   assert.equal(row(1).chosen_lines, null);
 });
@@ -658,7 +658,7 @@ test('pick list: a pick that leaves out a needed line, names no lines, or names 
 test('pick list: lines that are not optional are always included, even if the page leaves them out', async () => {
   const lines = [{ label: 'Setup', hours: 1 }, { label: 'Extra report', hours: 2, optional: true }];
   const { pick, row, events } = await pickSetup(lines);
-  assert.equal((await pick('molly@uep.org', 'now', [])).status, 200, 'the included line is enough to add');
+  assert.equal((await pick('director@example.org', 'now', [])).status, 200, 'the included line is enough to add');
   assert.equal(row(1).chosen_lines, '[0]');
   assert.equal(row(1).chosen_price_cents, 5000);
   assert.match(events('estimate_decided')[0].detail, /1 of 2 parts: Setup/);
@@ -666,13 +666,13 @@ test('pick list: lines that are not optional are always included, even if the pa
 
 test('pick list: after launch is checked against what was ticked, not the whole list', async () => {
   const { pick, row } = await pickSetup();
-  const big = await pick('molly@uep.org', 'later', [0, 1]);
+  const big = await pick('director@example.org', 'later', [0, 1]);
   assert.equal(big.status, 409, 'standings plus check-ins is 5 hours, over one care request');
   assert.match(big.body.error, /larger than one care-plan request/);
   assert.equal(row(1).status, 'offered');
   // A smaller pick list: 1 hour plus an optional 1 hour.
   const small = await pickSetup([{ label: 'Big-screen view', hours: 1, optional: true }, { label: 'Dark theme', hours: 1, optional: true, needs: 0 }]);
-  const r = await small.pick('molly@uep.org', 'later', [0, 1]);
+  const r = await small.pick('director@example.org', 'later', [0, 1]);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(small.row(1).status, 'approved_later');
   assert.equal(small.row(1).chosen_minutes, 120);
@@ -681,24 +681,24 @@ test('pick list: after launch is checked against what was ticked, not the whole 
 
 test('pick list: staff, Positive Tribes and another client cannot pick; a second pick and a pick on a re-estimate are refused', async () => {
   const { call, pick, estimate, offer, row, PT } = await pickSetup();
-  assert.equal((await pick('sam@uep.org', 'now', [0])).status, 403);
+  assert.equal((await pick('staff@example.org', 'now', [0])).status, 403);
   assert.equal((await pick(PT, 'now', [0])).status, 403);
-  assert.equal((await call('dana@safe.org', 'c/uep/items/1/estimate/decide', 'POST', { choice: 'now', version: 1, lines: [0] })).status, 404);
+  assert.equal((await call('dana@example.net', 'c/uep/items/1/estimate/decide', 'POST', { choice: 'now', version: 1, lines: [0] })).status, 404);
   // Re-estimating (lines reordered) invalidates a pick made against the old version.
   assert.equal((await estimate(1, 1, { lines: DASHBOARD.map(l => ({ ...l, needs: undefined })).reverse() })).status, 200);
   await offer(1);
   assert.equal(row(1).version, 2);
-  assert.equal((await pick('molly@uep.org', 'now', [0, 3], 1)).status, 409, 'the old version is refused');
-  assert.equal((await pick('molly@uep.org', 'now', [1], 2)).status, 200, 'line 1 is now the 3-hour climb tally');
+  assert.equal((await pick('director@example.org', 'now', [0, 3], 1)).status, 409, 'the old version is refused');
+  assert.equal((await pick('director@example.org', 'now', [1], 2)).status, 200, 'line 1 is now the 3-hour climb tally');
   assert.equal(row(1).chosen_lines, '[1]');
   assert.equal(row(1).chosen_price_cents, 15000);
-  assert.equal((await pick('molly@uep.org', 'now', [1, 2], 2)).status, 409, 'decided once');
+  assert.equal((await pick('director@example.org', 'now', [1, 2], 2)).status, 409, 'decided once');
   assert.equal(row(1).chosen_lines, '[1]');
 });
 
 test('pick list: re-estimating after Not now clears any old pick', async () => {
   const { pick, estimate, row } = await pickSetup();
-  await pick('molly@uep.org', 'not_now');
+  await pick('director@example.org', 'not_now');
   assert.equal(row(1).status, 'not_now');
   await estimate(1, 2, { lines: DASHBOARD });
   assert.equal(row(1).status, 'draft');
@@ -708,13 +708,13 @@ test('pick list: re-estimating after Not now clears any old pick', async () => {
 
 test('pick list: a donated pick counts only what was chosen toward the donated total and the Donated page', async () => {
   const { pick, call, env } = await pickSetup(DASHBOARD, { donated: true });
-  assert.equal((await pick('molly@uep.org', 'now', [0, 1])).status, 200);
+  assert.equal((await pick('director@example.org', 'now', [0, 1])).status, 200);
   const totals = await donatedTotals(env.DB);
   assert.equal(totals[0].minutes, 300);
   assert.equal(totals[0].value_cents, 25000);
   const rows = (await call('eric@positivetribes.org', 'admin/donated')).body.rows;
   assert.equal(rows[0].value_label, '$250');
-  const card = (await call('sam@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  const card = (await call('staff@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
   assert.equal(card.price_cents, 25000, 'the client page totals donated changes from the chosen price');
 });
 
@@ -722,7 +722,7 @@ test('pick list: the Salesforce Task names the chosen parts and the chosen total
   const s = await pickSetup();
   sfEnv(s.env);
   const calls = withSalesforce(t, u => u.includes('/oauth2/token') ? ok({ access_token: 'x', instance_url: 'https://sf.example' }) : ok({ id: '00TPr0000181mxGMAQ' }));
-  assert.equal((await s.pick('molly@uep.org', 'now', [0, 2])).status, 200);
+  assert.equal((await s.pick('director@example.org', 'now', [0, 2])).status, 200);
   const task = JSON.parse(calls.find(c => c.url.endsWith('/sobjects/Task')).body);
   assert.match(task.Subject, /Change approved: Leads add a climber \(2 of 4 parts, 6 hours, \$300, add now\)/);
   assert.match(task.Description, /Parts chosen \(2 of 4\):\n- Gym standings \(3 hours, \$150\)\n- Lead-updated climb tally \(3 hours, \$150\)/);
@@ -740,8 +740,8 @@ test('pick list: the chosen price is the sum of the per-line prices shown, even 
   s.sqlite.exec('UPDATE clients SET hourly_rate_cents = 4999 WHERE id = 1');
   await s.estimate(1, 1, { lines: [{ label: 'A', hours: 0.5, optional: true }, { label: 'B', hours: 0.5, optional: true }] });
   await s.offer(1);
-  const view = (await s.call('molly@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  const view = (await s.call('director@example.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
   const shown = view.lines.reduce((t, l) => t + l.price_cents, 0);
-  assert.equal((await s.call('molly@uep.org', 'c/uep/items/1/estimate/decide', 'POST', { choice: 'now', version: 1, lines: [0, 1] })).status, 200);
+  assert.equal((await s.call('director@example.org', 'c/uep/items/1/estimate/decide', 'POST', { choice: 'now', version: 1, lines: [0, 1] })).status, 200);
   assert.equal(s.row(1).chosen_price_cents, shown);
 });
