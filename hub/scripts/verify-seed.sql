@@ -32,6 +32,11 @@ INSERT INTO items (id, client_id, project_id, kind, title, details, owner, answe
   (956, 901, 912, 'question', 'Who owns the donor export today?', '', 'Dana', '', 'must', 'review', 1, 0, '', 'Pat Tribe'),
   (957, 902, 921, 'question', 'How many volunteers sign in each shift?', '', 'Robin', '', 'must', 'full', 1, 0, '', 'Pat Tribe');
 
+-- A question answered by two people (migration 0052): the thread, oldest first; items.answer is the newest reply.
+INSERT INTO item_replies (client_id, item_id, user_id, author_email, author_name, author_pt, body, created_at) VALUES
+  (901, 952, (SELECT id FROM users WHERE email = 'pt@example.org'), 'pt@example.org', 'Pat Tribe', 1, 'Email works today. Text needs a paid sender, so we could add it in Phase 3. Which do your members read more?', datetime('now', '-2 days')),
+  (901, 952, (SELECT id FROM users WHERE email = 'sam@example.org'), 'sam@example.org', 'Sam Staff', 0, 'Email first, text later.', datetime('now', '-1 days'));
+
 INSERT INTO documents (client_id, project_id, kind, title, url, note, status, visible, position) VALUES
   (901, 911, 'proposal', 'Scheduler proposal', 'https://example.org/proposal.pdf', 'Fake document for local checks.', 'signed', 1, 0),
   (901, 911, 'test_script', 'Phase 2 test script', 'https://example.org/test-script.pdf', '', 'sent', 1, 1),

@@ -335,6 +335,23 @@ section.tier h2{font-size:22px;display:flex;align-items:center;gap:10px;flex-wra
 .care-steps{margin:0;padding-left:20px;font-size:14px;display:grid;gap:4px}
 .answer b{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ok)}
 .answer .answer-date{text-transform:none;letter-spacing:0;font-weight:400;color:var(--muted)}
+/* A question's answers as a thread: one entry per person, oldest first (src/replies.js). */
+.thread ol.replies{list-style:none;margin:6px 0 0;padding:0}
+.thread .reply{padding:10px 0;border-top:1px solid color-mix(in srgb,var(--ok) 22%,transparent)}.thread .reply:first-child{border-top:0;padding-top:4px}.thread .reply:last-child{padding-bottom:2px}
+.reply-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:14px;color:var(--muted);margin-bottom:2px}
+.reply-meta strong{color:var(--ink);font-weight:600;font-size:15px}
+.reply-meta .pt-tag{font-size:12px;font-weight:600;padding:0 8px;border-radius:99px;background:none;border:1px solid color-mix(in srgb,var(--ok) 40%,transparent);color:var(--ok)}
+.reply-meta .reply-acts{margin-left:auto}
+.thread .reply p{max-width:72ch}
+.reply .confirm{margin-top:8px}
+.thread .reply textarea{margin-top:4px;background:var(--card)}
+.conflict{border:1px solid var(--must);background:var(--must-bg);border-radius:10px;padding:10px 14px}
+.conflict p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.conflict:focus{outline:2px solid var(--must);outline-offset:2px}
+.thread .conflict{margin:6px 0}label:has(input:disabled){color:var(--muted);cursor:default}
+@media (max-width:520px){.row .btn.danger{margin-top:8px}}
+.conflict b{display:block;text-transform:none;letter-spacing:0;font-size:15px;font-weight:600;color:var(--ink)}
+details.attach>summary{min-height:44px;display:flex;align-items:center;font-size:15px;font-weight:600;color:var(--ink);cursor:pointer}
+details.attach>summary::-webkit-details-marker{display:none}details.attach>summary::before{content:'';width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);margin:0 12px 0 2px;transition:transform .15s}details.attach[open]>summary::before{transform:rotate(45deg)}details.attach[open]>summary{margin-bottom:8px}
 .actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.spacer{flex:1}
 .confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--must-bg);border-radius:10px;padding:8px 12px}
 .empty{color:var(--muted);font-style:italic}
@@ -606,7 +623,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
 .cc .nowcard .later{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
 .cc .said{margin:6px 0 0;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere;border-left:3px solid var(--line);padding-left:10px}
 @media (max-width:1000px){.cc .cols,.cc .detail{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:520px){.shell{padding-inline:14px}.who{display:none}.card{padding:16px}}
+@media (max-width:520px){.shell{padding-inline:14px}.tools .who{display:none}.card{padding:16px}}
 @media (prefers-reduced-motion:no-preference){.card{transition:border-color .15s}}
 </style>
 </head>
@@ -646,6 +663,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   const isNewAnswer = i => i.kind === 'question' && i.done && Boolean(i.answered_at) && !i.answered_mine
     && Date.now() - Date.parse(i.answered_at) < ANSWER_DAYS * 864e5 && seenAnswers()[i.id] !== i.answered_at;
   const clip = (text, n) => { const t = String(text).replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '\u2026' : t; };
+  const lastReply = i => (i.replies && i.replies.length ? i.replies[i.replies.length - 1] : null);
   const markSeen = items => { const m = seenAnswers(); for (const i of items) m[i.id] = i.answered_at; try { localStorage.setItem(seenKey(), JSON.stringify(m)); } catch {} };
   const PHASES = [['review', 'Not decided yet'], ['prototype', 'Prototype'], ['full', 'In the build'], ['later', 'After launch']];
   const STEPS = [['kickoff', 'Kickoff'], ['discovery', 'Discovery'], ['prototype', 'Prototype'], ['build', 'Build'], ['uat', 'Testing'], ['launch', 'Launch'], ['hypercare', 'Settling in'], ['support', 'Care plan']];
@@ -1198,6 +1216,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   const SEARCH_KINDS = Object.fromEntries(KIND_TABS);
   const KIND_ONE = { question: 'Question', change: 'Suggested change', problem: 'Test problem', request: 'Support request' };
   const norm = t => (t || '').toLowerCase();
+  // Every answer on a question (its whole thread), or the one reply on anything else.
+  const answerWords = i => i.replies ? i.replies.map(r => r.body).join(' ') : (i.answer || '');
   function searchResults() {
     const q = (state.query || '').trim();
     if (!q) return [];
@@ -1205,7 +1225,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const num = q.match(/^#?(\d+)$/);
     if (num) return items.filter(i => String(itemNo(i)) === num[1]);
     const words = norm(q).split(/\s+/).filter(Boolean);
-    const hay = i => norm(i.title + ' ' + (i.details || '') + ' ' + (i.answer || '') + ' #' + itemNo(i));
+    const hay = i => norm(i.title + ' ' + (i.details || '') + ' ' + answerWords(i) + ' #' + itemNo(i));
     return items.filter(i => words.every(w => hay(i).includes(w)))
       .map(i => ({ i, score: (words.every(w => norm(i.title).includes(w)) ? 2 : 0) + (i.done ? 0 : 1) }))
       .sort((a, b) => b.score - a.score || itemNo(b.i) - itemNo(a.i)).map(x => x.i);
@@ -1234,7 +1254,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     return text.split(re).map((part, k) => k % 2 ? h('mark', {}, part) : part);
   }
   function snippet(item, words) {
-    for (const text of [item.details, item.answer]) {
+    for (const text of [item.details, ...(item.replies ? item.replies.map(r => r.body) : [item.answer])]) {
       if (!text) continue;
       const at = Math.min(...words.map(w => norm(text).indexOf(w)).filter(n => n >= 0));
       if (!isFinite(at)) continue;
@@ -1262,7 +1282,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       docs.length > 0 && shown.length > 0 && h('h3', { class: 'sub' }, 'Questions and changes'),
       shown.length > 0 && h('ul', { class: 'found' }, shown.map(i => {
         const proj = state.projects.find(p => p.id === i.project_id);
-        const snip = !words.every(w => norm(i.title).includes(w)) || words.some(w => norm(i.details + ' ' + i.answer).includes(w)) ? snippet(i, words) : '';
+        const snip = !words.every(w => norm(i.title).includes(w)) || words.some(w => norm(i.details + ' ' + answerWords(i)).includes(w)) ? snippet(i, words) : '';
         return h('li', {}, h('a', { href: i.legacy_id ? link('old', i.legacy_id) : link('backlog', i.id), onclick: e => { e.preventDefault(); openFound(i); } },
           h('div', { class: 'found-top' }, h('span', { class: 'item-no' }, '#' + itemNo(i)), proj && h('span', { class: 'pill kind' }, proj.name), h('span', { class: 'pill kind' }, KIND_ONE[i.kind]), h('span', { class: 'pill ' + (i.done ? 'doc' : 'due') }, i.done ? 'Done' : 'Open')),
           h('b', {}, marked(i.title, words)),
@@ -2085,7 +2105,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       h('div', { class: 'na-head' }, h('strong', {}, fresh.length === 1 ? '1 new answer' : fresh.length + ' new answers'),
         h('button', { class: 'btn ghost small', type: 'button', onclick: () => { markSeen(fresh); render(); } }, 'Got it')),
       h('ul', {}, fresh.map(i => h('li', {}, h('a', { href: link('backlog', i.id), onclick: () => markSeen([i]) }, '#' + itemNo(i) + ' ' + i.title),
-        i.owner ? h('span', { class: 'meta' }, ' · answered by ' + i.owner) : null,
+        lastReply(i) ? h('span', { class: 'meta' }, ' · answered by ' + lastReply(i).name) : i.owner ? h('span', { class: 'meta' }, ' · answered by ' + i.owner) : null,
         // The answer itself, shortened, so reading the box is enough and Got it means read.
         i.answer && h('p', { class: 'na-answer' }, clip(i.answer, 200)))))));
     // Positive Tribes: open questions that already have an answer (and don't ask anything back) are ours to close.
@@ -2096,7 +2116,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       h('ul', {}, toClose.map(i => h('li', {}, h('div', { class: 'tc-row' },
         h('a', { href: link('backlog', i.id) }, '#' + itemNo(i) + ' ' + i.title),
         h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Mark #' + itemNo(i) + ' answered', onclick: () => act(base() + '/items/' + i.id, patch({ done: true })) }, 'Mark answered')),
-        h('p', { class: 'na-answer' }, clip(i.answer, 200)))))));
+        h('p', { class: 'na-answer' }, clip(i.answer, 200), lastReply(i) && h('span', { class: 'meta' }, ' — ' + lastReply(i).name + ', ' + replyDay(lastReply(i).created_at))))))));
     if (filter === 'done') {
       nodes.push(finished.length ? h('div', { class: 'stack' }, finished.map(i => card(i, finished, isPt))) : h('p', { class: 'empty' }, 'Nothing ' + DONE_WORD[kind] + ' yet.'));
       return h('div', { class: 'stack' }, nodes);
@@ -2441,7 +2461,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
           // Answer opens only the answer box, so changing an open question's wording has its own button: Positive Tribes
           // and whoever asked it (2026-12-05; JG's Glenn had overwritten question text from the answer form twice).
           item.kind === 'question' && !item.done && !state.preview && (isPt || (item.added_by && item.added_by === viewer().name)) &&
-            h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.editing = item.id; state.editMode = 'question'; state.moreOpen = null; render(); } }, 'Edit question'),
+            h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.editing = item.id; state.editMode = 'question'; state.moreOpen = null; state.conflict = null; render(); } }, 'Edit question'),
           h('span', { class: 'spacer' }),
           isPt && !state.preview && h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.giving = item.id; render(); } }, 'Log donated time'),
           isPt && !state.preview && item.kind === 'change' && !(item.requirement_refs && item.requirement_refs.length) && (!item.estimate || item.estimate.status === 'withdrawn') && h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
@@ -2465,7 +2485,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       item.details && h('p', { class: 'muted' }, item.details),
       itemShotList(item),
       itemFileList(item),
-      item.answer && h('div', { class: 'answer' }, h('b', {}, item.kind === 'change' ? 'Our reply' : item.done ? (item.kind === 'problem' ? 'Fix' : 'Answer') : item.asks_back ? 'Our answer, and a question for you' : 'What we know so far',
+      item.kind === 'question' ? replyThread(item) : item.answer && h('div', { class: 'answer' }, h('b', {}, item.kind === 'change' ? 'Our reply' : item.done ? (item.kind === 'problem' ? 'Fix' : 'Answer') : item.asks_back ? 'Our answer, and a question for you' : 'What we know so far',
         item.answer_date && h('span', { class: 'answer-date' }, ' · ' + answerDay(item.answer_date))), answerText,
         long && h('button', { type: 'button', class: 'show-all', onclick: e => { const shut = answerText.classList.toggle('clamp'); e.target.textContent = shut ? 'Show all' : 'Show less'; } }, 'Show all')),
       careBlock(item, isPt),
@@ -2473,7 +2493,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       donatedBlock(item),
       h('div', { class: 'who' }, who, (item.kind === 'question' ? 'asked by ' : 'added by ') + (item.added_by || 'someone') + ', ' + date),
       h('div', { class: 'actions' },
-        h('button', { class: 'btn small', type: 'button', onclick: () => { state.editing = item.id; state.editMode = item.kind === 'question' && !item.done ? 'answer' : 'all'; render(); } }, item.kind === 'question' && !item.done ? 'Answer' : isPt && item.kind === 'change' && !item.answer ? 'Reply' : 'Edit'),
+        h('button', { class: 'btn small', type: 'button', id: 'act-' + item.id, onclick: () => { state.editing = item.id; state.editMode = item.kind === 'question' && !item.done ? 'answer' : 'all'; state.conflict = null; render(); const f = $('e-reply'); if (f) f.focus(); } }, item.kind === 'question' && !item.done ? ((item.replies || []).length ? 'Reply' : 'Answer') : isPt && item.kind === 'change' && !item.answer ? 'Reply' : 'Edit'),
         !declined && !locked && h('button', { class: 'btn ghost small', type: 'button', onclick: () => act(base() + '/items/' + item.id, patch({ done: !item.done })) }, item.done ? 'Reopen' : 'Mark ' + DONE_WORD[item.kind]),
         picker,
         isPt && item.kind === 'change' && !item.done && !item.estimate && !reqRefs(item).length && !item.proposal_state && state.estimating !== item.id && h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.estimating = item.id; render(); } }, 'Estimate')),
@@ -2481,6 +2501,77 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       state.confirming === item.id && h('div', { class: 'confirm', role: 'alert' }, h('span', {}, 'Delete this for everyone? This cannot be undone.'),
         h('button', { class: 'btn small danger ghost', type: 'button', onclick: () => { state.confirming = null; act(base() + '/items/' + item.id, { method: 'DELETE' }); } }, 'Delete'),
         h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.confirming = null; render(); } }, 'Keep it')));
+  }
+
+  // ---- A question's answers, one entry per person, oldest first (src/replies.js) ----
+  // Anyone who can see the client adds a reply; the author edits or deletes their own, Positive Tribes any.
+  // editing: { id, field } while the editor has one reply open for editing (its text box takes the body's place).
+  const replyDay = at => { const d = mtDay(at); return d ? answerDay(d) : ''; };
+  const REPLY_CLAMP = 320;
+  function replyBody(r) {
+    const long = r.body.length > REPLY_CLAMP || r.body.split('\n').length > 4;
+    const text = h('p', { class: long ? 'clamp' : '' }, r.body);
+    return [text, long && h('button', { type: 'button', class: 'show-all', 'aria-label': 'Show all of ' + r.name + '’s reply', onclick: e => { const shut = text.classList.toggle('clamp'); e.target.textContent = shut ? 'Show all' : 'Show less'; } }, 'Show all')];
+  }
+  function replyThread(item, editing = null) {
+    const list = item.replies || [];
+    if (!list.length) return null;
+    const head = item.done ? (list.length > 1 ? 'Answers' : 'Answer') : item.asks_back ? 'Our answer, and a question for you' : 'What we know so far';
+    const live = !editing && !state.preview;
+    // Two replies on the same day also show the time, since the tooltip never shows on a phone.
+    const days = list.map(r => replyDay(r.created_at));
+    const when = (r, n) => days[n] + (days.filter(d => d === days[n]).length > 1 ? ', ' + new Date(r.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase() : '');
+    return h('section', { class: 'answer thread', 'aria-label': 'Answers to ' + item.title },
+      h('b', {}, head, list.length > 1 && h('span', { class: 'answer-date' }, ' · ' + list.length + (item.done ? '' : ' replies'))),
+      h('ol', { class: 'replies' }, list.map((r, n) => h('li', { class: 'reply', id: 'reply-' + r.id },
+        h('div', { class: 'reply-meta' },
+          h('strong', {}, r.name),
+          r.pt && r.name !== 'Positive Tribes' && h('span', { class: 'pt-tag' }, 'Positive Tribes'),
+          h('span', { title: new Date(r.created_at).toLocaleString() }, when(r, n) + (r.edited_at ? ' · edited' + (r.edited_by ? ' by ' + r.edited_by : '') : '')),
+          live && r.editable && h('span', { class: 'reply-acts' },
+            h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Edit ' + (r.mine ? 'your' : r.name + '’s') + ' reply from ' + days[n],
+              onclick: () => { Object.assign(state, { editing: item.id, editMode: 'reply', replyEdit: r.id, conflict: null, confirmReply: null }); render(); const f = $('e-reply-edit'); if (f) f.focus(); } }, 'Edit'))),
+        editing && editing.id === r.id ? [editing.note, editing.field] : replyBody(r)))));
+  }
+  // Saves an editor form. The form stays open until the server says yes, so nothing typed is lost; a refused save
+  // (409: someone changed it meanwhile) shows the newer version beside what this person wrote.
+  async function saveEditor(form, path, options, after) {
+    const button = form.querySelector('button[type=submit]');
+    if (button.disabled) return;
+    button.disabled = true; showError('');
+    try {
+      const data = await api(path, options);
+      if (data.items) state.items = data.items;
+      if (data.care) state.care = data.care;
+      const id = state.editing;
+      Object.assign(state, { editing: null, replyEdit: null, conflict: null, confirmReply: null });
+      render();
+      focusCard(id);
+      if (after) after();
+    } catch (e) {
+      button.disabled = false;
+      if (e.status === 409 && e.data && e.data.items) {
+        // Shown beside the refused field, not in the page-top box, so the person stays at their words.
+        state.items = e.data.items; state.conflict = { item: state.editing, fields: e.data.conflict || [] }; render();
+        const note = document.querySelector('.conflict');
+        if (note) { note.focus(); note.scrollIntoView({ block: 'nearest' }); return; }
+      }
+      showError(e.message);
+    }
+  }
+  // Back to the card's main button after its editor closes, so keyboard and screen reader users keep their place.
+  function focusCard(id) { const b = id && $('act-' + id); if (b) b.focus({ preventScroll: true }); }
+  // What someone else saved while this editor was open, for the fields the server refused.
+  function conflictNote(item) {
+    const c = state.conflict;
+    if (!c || c.item !== item.id || !c.fields.length) return null;
+    const editedReply = (item.replies || []).find(r => r.id === state.replyEdit);
+    const now = { title: item.title, details: item.details, owner: item.owner, answer: item.answer, reply: editedReply ? editedReply.body : '' };
+    const names = { title: 'Saved title', details: 'Saved details', owner: 'Saved: who answers', answer: 'Saved version', reply: 'Saved version' };
+    const onReply = c.fields.length === 1 && c.fields[0] === 'reply';
+    return h('div', { class: 'conflict', role: 'group', 'aria-labelledby': 'conflict-head', tabindex: '-1' }, h('b', { id: 'conflict-head' }, onReply ? 'Someone changed this reply while you were editing' : 'Someone saved a change while you were editing'),
+      c.fields.map(f => h('p', {}, h('strong', {}, names[f] || f), ': ', now[f] || '(empty)')),
+      h('p', { class: 'meta' }, 'Your version is still in the box below. Keep what you want, then save again.'));
   }
 
   // Names to suggest under "Who can answer?": people already named on this workspace's questions (the viewer
@@ -2493,22 +2584,33 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     return h('datalist', { id }, [...seen.values()].sort((x, y) => x.localeCompare(y)).map(n => h('option', { value: n })));
   }
 
-  // mode 'answer' (Answer on an open question): the question shows as text and only the answer side can change.
+  // mode 'answer' (Answer/Reply on an open question): the question and its answers show as text, and the person adds
+  // their reply (src/replies.js), which never replaces anyone else's. Also who answers, files, asks-back, close box.
+  // mode 'reply' (Edit on one reply): that reply's text only, sent with the text it started from.
   // mode 'question' (Edit question): only the wording, files and who answers; no answer or close box.
-  // mode 'all' (Edit, Reply): every field, as before.
+  // mode 'all' (Edit, Reply): every field. A question's answers stay in its thread, never in this form.
+  // Text fields go with what they said when the form opened (was), so a save never writes over someone else's newer words.
   function editor(item, mode = 'all') {
-    const answering = mode === 'answer', rewording = mode === 'question';
-    const asks = item.kind === 'question' || item.kind === 'problem' || item.kind === 'request';
-    // On a suggested change, only Positive Tribes writes the reply.
+    const answering = mode === 'answer', rewording = mode === 'question', editingReply = mode === 'reply';
+    const isQuestion = item.kind === 'question';
+    const asks = isQuestion || item.kind === 'problem' || item.kind === 'request';
+    // On a suggested change, only Positive Tribes writes the reply. A problem's Fix and a request's answer stay one field.
     const replies = item.kind === 'change' && viewer().role === 'pt';
+    const oneAnswer = !isQuestion && (asks || replies);
     const title = h('input', { type: 'text', maxlength: 160, value: item.title, id: 'e-title' });
     const details = h('textarea', { maxlength: 2000, id: 'e-details' }, item.details);
-    const owner = h('input', { type: 'text', maxlength: 60, value: item.owner, id: 'e-owner', ...(item.kind === 'question' ? { list: 'e-owner-list', autocomplete: 'off' } : {}) });
+    const owner = h('input', { type: 'text', maxlength: 60, value: item.owner, id: 'e-owner', ...(isQuestion ? { list: 'e-owner-list', autocomplete: 'off' } : {}) });
     const answer = h('textarea', { maxlength: 2000, id: 'e-answer' }, item.answer);
-    const done = h('input', { type: 'checkbox', id: 'e-done', ...(item.done ? { checked: true } : {}) });
+    const hasReplies = (item.replies || []).length > 0;
+    const reply = h('textarea', { maxlength: 2000, id: 'e-reply', rows: 4 });
+    const editedReply = editingReply && (item.replies || []).find(r => r.id === state.replyEdit);
+    const replyEdit = editedReply && h('textarea', { maxlength: 2000, id: 'e-reply-edit', rows: 4, 'aria-label': 'Edit ' + (editedReply.mine ? 'your' : editedReply.name + '’s') + ' reply' }, editedReply.body);
+    const done = h('input', { type: 'checkbox', id: 'e-done', ...(item.done && !answering ? { checked: true } : {}) });
     // Positive Tribes' answer that also asks the client something: the question stays waiting on its owner.
-    const asksBackable = item.kind === 'question' && viewer().role === 'pt' && !state.preview;
-    const asksBack = h('input', { type: 'checkbox', id: 'e-asks-back', ...(item.asks_back ? { checked: true } : {}) });
+    const asksBackable = isQuestion && viewer().role === 'pt' && !state.preview;
+    const asksBack = h('input', { type: 'checkbox', id: 'e-asks-back', ...(item.asks_back && !(item.done && !answering) ? { checked: true } : {}), ...(item.done && !answering ? { disabled: true } : {}) });
+    // Closing the question and asking something back can't both be true: closing wins, so say so in the form.
+    done.addEventListener('change', () => { asksBack.disabled = done.checked; if (done.checked) asksBack.checked = false; });
     const list = h('select', { id: 'e-project' }, state.projects.map(p => h('option', { value: p.id, ...(p.id === item.project_id ? { selected: true } : {}) }, p.name)));
     // Positive Tribes tags a change or problem with the phase it ships in; the status then follows that phase by itself.
     const taggable = viewer().role === 'pt' && Boolean(STATUS_NAMES[item.kind]);
@@ -2526,14 +2628,14 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       statusPick.checked = Boolean(settable) && !d.careful;
       suggestion.replaceChildren(
         d.careful && h('p', { class: 'meta' }, d.status === 'none' ? 'Patch thinks this needs a real conversation. Check or rewrite the reply before you save.' : 'Check this one carefully before you save: Patch is not sure, or the status closes the item.'),
-        h('p', { class: 'muted' }, 'Patch suggests: ' + (settable || 'no status yet') + (d.status_reason ? ' \u2014 ' + d.status_reason : '')),
+        h('p', { class: 'muted' }, 'Patch suggests: ' + (settable || 'no status yet') + (d.status_reason ? ' — ' + d.status_reason : '')),
         d.note && h('p', { class: 'muted' }, 'Note: ' + d.note),
         settable && h('label', { for: 'e-draft-status', style: 'display:flex;gap:10px;align-items:center;font-weight:400' }, statusPick, 'Also set the status to ' + STATUS_WORD[d.status]));
     };
     const draftButton = h('button', { class: 'btn ghost small', type: 'button', onclick: async e => {
       const button = e.currentTarget;
-      if (answer.value.trim() && !confirm('Replace what you have written with Patch\u2019s draft?')) return;
-      showError(''); button.disabled = true; button.textContent = 'Patch is drafting\u2026';
+      if (answer.value.trim() && !confirm('Replace what you have written with Patch’s draft?')) return;
+      showError(''); button.disabled = true; button.textContent = 'Patch is drafting…';
       try {
         const r = await api('/admin/items/' + item.id + '/draft-reply', post({}));
         if (r.screened) { draft = null; suggestion.replaceChildren(h('p', { class: 'muted' }, 'Not sent to Patch: it mentions ' + r.hits + '. Write this reply yourself.')); }
@@ -2541,36 +2643,80 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       } catch (error) { showError(error.message); }
       button.disabled = false; button.textContent = 'Draft a reply with Patch';
     } }, 'Draft a reply with Patch');
-    return h('form', { class: 'card stack', 'data-item': item.id, onsubmit: async e => {
-      e.preventDefault(); state.editing = null;
+    const itemPath = base() + '/items/' + item.id;
+    const submit = e => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      if (editingReply) {
+        if (!replyEdit) { Object.assign(state, { editing: null, replyEdit: null }); return render(); }
+        if (!replyEdit.value.trim()) return showError('Write the reply, or use Delete to remove it.');
+        return saveEditor(form, itemPath + '/replies/' + editedReply.id, patch({ body: replyEdit.value, was: editedReply.body }));
+      }
+      if (answering) {
+        if (!reply.value.trim()) { showError('Write your answer first.'); return reply.focus(); }
+        const r = { body: reply.value };
+        if (owner.value !== item.owner) r.owner = owner.value;
+        if (done.checked) r.done = true;
+        if (asksBackable) r.asks_back = asksBack.checked && !done.checked;
+        return saveEditor(form, itemPath + '/replies', post(r));
+      }
       // Title and details go only when changed here, so an answer from a page loaded earlier never undoes someone else's edit.
-      const c = { project_id: Number(list.value) };
-      if (!answering && title.value !== item.title) c.title = title.value;
-      if (!answering && details.value !== item.details) c.details = details.value;
-      if (asks) Object.assign(c, rewording ? { owner: owner.value } : { owner: owner.value, answer: answer.value, done: done.checked });
+      const c = { project_id: Number(list.value) }, was = {};
+      const send = (key, value) => { if (value !== (item[key] ?? '')) { c[key] = value; was[key] = item[key] ?? ''; } };
+      send('title', title.value);
+      send('details', details.value);
+      if (asks) send('owner', owner.value);
+      if (asks && !rewording) c.done = done.checked;
+      if (oneAnswer) send('answer', answer.value);
       if (!rewording && asksBackable && asksBack.checked !== Boolean(item.asks_back)) c.asks_back = asksBack.checked && !done.checked;
-      if (replies) c.answer = answer.value;
       if (taggable && Number(list.value) === item.project_id && String(item.release_id || '') !== shipsSel.value) c.release_id = shipsSel.value ? Number(shipsSel.value) : null;
       const used = draft, setStatus = used && statusPick.checked && STATUS_WORD[used.status] ? used.status : '';
       if (setStatus) c.status = setStatus;
-      await act(base() + '/items/' + item.id, patch(c));
+      if (Object.keys(was).length) c.was = was;
       // Record what was actually saved next to Patch's draft, so we can see how often a draft goes out unedited.
-      if (used) api('/admin/replies/' + used.id + '/sent', post({ reply: answer.value, status: setStatus })).catch(() => {});
-    } },
-      answering ? h('div', {}, h('h3', {}, item.title), item.details && h('p', { class: 'muted', style: 'white-space:pre-line' }, item.details))
+      return saveEditor(form, itemPath, patch(c), () => { if (used) api('/admin/replies/' + used.id + '/sent', post({ reply: answer.value, status: setStatus })).catch(() => {}); });
+    };
+    const asText = answering || editingReply;
+    const close = () => { const id = item.id; Object.assign(state, { editing: null, replyEdit: null, conflict: null, confirmReply: null }); render(); focusCard(id); };
+    const removeReply = async () => {
+      showError('');
+      try { state.items = (await api(itemPath + '/replies/' + editedReply.id, { method: 'DELETE' })).items; close(); }
+      catch (e) { state.confirmReply = null; render(); showError(e.message); }
+    };
+    // Screenshots and files save to the question right away; folded on Answer so Post reply stays close to the box.
+    const nShots = (item.images || []).length + (item.files || []).length;
+    const attach = answering
+      ? h('details', { class: 'attach', ...(state.attachOpen === item.id ? { open: true } : {}), ontoggle: e => { state.attachOpen = e.currentTarget.open ? item.id : null; } },
+        h('summary', {}, nShots ? 'Screenshots and files (' + nShots + ')' : 'Add a screenshot or file'),
+        h('p', { class: 'meta' }, 'Saved to the question right away, not to your reply.'),
+        itemShotsEditor(item), itemFilesEditor(item))
+      : !editingReply && [itemShotsEditor(item), itemFilesEditor(item)];
+    return h('form', { class: 'card stack', 'data-item': item.id, onsubmit: submit },
+      !editingReply && conflictNote(item),
+      asText ? h('div', {}, h('h3', {}, item.title), item.details && h('p', { class: 'muted', style: 'white-space:pre-line' }, item.details))
         : [h('div', {}, h('label', { for: 'e-title' }, rewording ? 'Question' : 'Title'), title),
           h('div', {}, h('label', { for: 'e-details' }, 'Details'), details)],
-      itemShotsEditor(item),
-      itemFilesEditor(item),
-      asks && h('div', {}, h('label', { for: 'e-owner' }, item.kind === 'problem' ? 'Where did it happen?' : 'Who can answer?'), owner, item.kind === 'question' && ownerList('e-owner-list')),
-      !rewording && (asks || replies) && h('div', {}, h('label', { for: 'e-answer' }, replies ? 'Our reply' : item.kind === 'problem' ? 'Fix' : 'Answer'), answer),
-      !rewording && asksBackable && h('label', { for: 'e-asks-back', style: 'display:flex;gap:10px;align-items:center;font-weight:400' }, asksBack,
-        'This asks the client something back (keeps it waiting on them until they answer)'),
+      isQuestion && (asText || mode === 'all') && replyThread(item, editingReply && replyEdit ? { id: editedReply.id, field: replyEdit, note: conflictNote(item) } : { id: null }),
+      editingReply && !replyEdit && h('p', { class: 'meta' }, 'That reply has been deleted.'),
+      answering && h('div', {}, h('label', { for: 'e-reply' }, hasReplies ? 'Add a reply' : 'Your answer'), reply,
+        hasReplies && h('p', { class: 'meta', style: 'margin-top:4px' }, 'Added below the others, with your name. Nobody’s answer is replaced.')),
+      attach,
+      !editingReply && asks && h('div', {}, h('label', { for: 'e-owner' }, item.kind === 'problem' ? 'Where did it happen?' : 'Who can answer?'), owner, isQuestion && ownerList('e-owner-list')),
+      !rewording && oneAnswer && h('div', {}, h('label', { for: 'e-answer' }, replies ? 'Our reply' : item.kind === 'problem' ? 'Fix' : 'Answer'), answer),
+      !rewording && !editingReply && asksBackable && (answering || item.answer) && h('label', { for: 'e-asks-back', style: 'display:flex;gap:10px;align-items:center;font-weight:400' }, asksBack,
+        answering ? 'This reply asks the client something back (keeps it waiting on them until they answer)' : 'Our answer asks the client something back (keeps it waiting on them until they answer)'),
       canDraft && h('div', { class: 'stack' }, draftButton, suggestion),
-      !answering && state.projects.length > 1 && h('div', {}, h('label', { for: 'e-project' }, 'Project'), list),
+      !asText && state.projects.length > 1 && h('div', {}, h('label', { for: 'e-project' }, 'Project'), list),
       taggable && h('div', {}, h('label', { for: 'e-release' }, 'Ships in'), shipsSel, h('p', { class: 'muted' }, 'When this phase goes to testing, a Planned item becomes Ready to test; when it is signed off, the item is done.')),
-      !rewording && asks && h('label', { for: 'e-done', style: 'display:flex;gap:10px;align-items:center;font-weight:400' }, done, 'This is ' + DONE_WORD[item.kind]),
-      h('div', { class: 'row' }, h('button', { class: 'btn', type: 'submit' }, answering ? 'Save answer' : rewording ? 'Save question' : 'Save'), h('button', { class: 'btn ghost', type: 'button', onclick: () => { state.editing = null; render(); } }, 'Cancel')));
+      !rewording && !editingReply && asks && h('label', { for: 'e-done', style: 'display:flex;gap:10px;align-items:center;font-weight:400' }, done, answering ? 'This answers it: close the question' : 'This is ' + DONE_WORD[item.kind]),
+      editingReply && replyEdit && state.confirmReply === editedReply.id
+        ? h('div', { class: 'confirm', role: 'alert' }, h('span', {}, 'Delete this reply for everyone? This cannot be undone.'),
+          h('button', { class: 'btn small danger ghost', type: 'button', onclick: removeReply }, 'Delete'),
+          h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.confirmReply = null; render(); } }, 'Keep it'))
+        : h('div', { class: 'row' }, h('button', { class: 'btn', type: 'submit' }, answering ? (hasReplies ? 'Post reply' : 'Post answer') : editingReply ? 'Save reply' : rewording ? 'Save question' : 'Save'),
+          h('button', { class: 'btn ghost', type: 'button', onclick: close }, 'Cancel'),
+          editingReply && replyEdit && h('button', { class: 'btn ghost small danger', type: 'button', style: 'margin-left:auto', 'aria-label': 'Delete ' + (editedReply.mine ? 'your' : editedReply.name + '’s') + ' reply',
+            onclick: () => { state.confirmReply = editedReply.id; render(); } }, 'Delete reply')));
   }
 
   // ---- Ideas for the hub itself, from every client and Positive Tribes ----
@@ -3023,7 +3169,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   });
   function setPreview(email) {
     state.preview = state.people.find(u => u.email === email) || null;
-    Object.assign(state, { editing: null, confirming: null, signing: null, ideaEditing: null, askStep: null, focusId: null, focusAt: 0 });
+    Object.assign(state, { editing: null, confirming: null, signing: null, ideaEditing: null, askStep: null, focusId: null, focusAt: 0, replyEdit: null, confirmReply: null, conflict: null, attachOpen: null });
     showError('');
     render();
     // The person's own quick question, read-only; Positive Tribes' own view has none.

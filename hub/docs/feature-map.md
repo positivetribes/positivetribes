@@ -58,7 +58,7 @@ client name heading (`/` focuses it).
 | Questions & changes | `#/<slug>/backlog` | second tab. Row: "Project:" select + kind tabs (Questions, Suggested changes, Test problems, Help/Requests). Show select (Everything, Waiting on you, phases); Estimate filter (pt, changes). Add button opens `addForm` (priority starts "Choose one") | `backlog`, `card`, `addForm`; `GET/POST /api/c/<slug>/items` |
 | One card | `#/<slug>/backlog/<id>` | deep link scrolls to and flashes `#item-<id>`; a Wishlist item opens the Wishlist fold | `route()` |
 | Old item numbers | `#/<slug>/old/<legacy id>` | old backlog sites' links | `route()` |
-| Answer a question | on a question card | **Answer** (answer mode), More options > **Edit question**; "This asks the client something back" (pt) | `editor(item, mode)`; `PATCH /api/c/<slug>/items/<id>` |
+| Answer a question (reply thread) | on a question card | thread of replies (name, date, Positive Tribes tag; own replies have **Edit**, and **Delete reply** sits in the edit form); **Answer** or **Reply** opens answer mode with the cursor in "Add a reply" (or "Your answer"), then a folded "Add a screenshot or file", who answers, "This reply asks the client something back" (pt), "This answers it: close the question", **Post reply** (**Post answer** when it is the first). More options > **Edit question**. A stale save shows "Someone saved a change while you were editing" (or "Someone changed this reply while you were editing") beside the field. Fake thread: #952 | `replyThread`, `editor(item, mode)`, `saveEditor`, `src/replies.js`; `POST /api/c/<slug>/items/<id>/replies`, `PATCH|DELETE .../replies/<replyId>`; `PATCH /api/c/<slug>/items/<id>` with `was` |
 | Status of a change/problem | card status pill picker (pt only) | New / Planned / Built / Not doing | `PATCH ... {status}` |
 | Estimate a change | card **Estimate** button (pt); client sees **Yes, add it to the build** / **After launch** / **Not now** (director or named contact) | `src/estimates.js`; `PUT /api/admin/items/<id>/estimate`, `POST /api/c/<slug>/items/<id>/estimate/decide` |
 | Screenshots and files | add form or Edit: "Attach files", paste/drop screenshots | `pendingShots()`; `/images`, `/files` routes |
@@ -113,6 +113,8 @@ dana@example.org   #/demo/plan           "Train front desk"
 dana@example.org   #/demo/ideas
 # Sam's question (952) is answered, so it waits on Positive Tribes to close, not on Sam
 sam@example.org    #/demo/home           !"Sample Food Bank"
+# The reply thread on 952: Positive Tribes' reply and Sam's own, never an email address
+sam@example.org    #/demo/backlog/952    "Which do your members read more" "Email first, text later" !"@example.org"
 robin@example.org  #/sample/home         "Pantry App" !"Demo Climbing" !"Scheduler"
 robin@example.org  #/sample/backlog      "volunteers" !"Which gyms go first"
 # Positive Tribes in a client workspace
