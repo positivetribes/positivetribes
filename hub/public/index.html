@@ -2519,7 +2519,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         h('div', { class: 'reply-meta' },
           h('strong', {}, r.name),
           r.pt && r.name !== 'Positive Tribes' && h('span', { class: 'pt-tag' }, 'Positive Tribes'),
-          h('span', { title: new Date(r.created_at).toLocaleString() }, replyDay(r.created_at) + (r.edited_at ? ' · edited' : '')),
+          h('span', { title: new Date(r.created_at).toLocaleString() }, replyDay(r.created_at) + (r.edited_at ? ' · edited' + (r.edited_by ? ' by ' + r.edited_by : '') : '')),
           live && r.editable && state.confirmReply !== r.id && h('span', { class: 'reply-acts' },
             h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Edit ' + (r.mine ? 'your' : r.name + '’s') + ' reply from ' + replyDay(r.created_at),
               onclick: () => { state.editing = item.id; state.editMode = 'reply'; state.replyEdit = r.id; state.conflict = null; render(); const f = $('e-reply-edit'); if (f) f.focus(); } }, 'Edit'),

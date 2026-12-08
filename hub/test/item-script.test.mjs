@@ -78,13 +78,13 @@ test('--answer on a question adds Eric\'s reply to its thread instead of replaci
   sqlite.exec(`INSERT INTO clients (slug, name) VALUES ('uep', 'UEP');
     INSERT INTO projects (client_id, slug, name) VALUES (1, 's', 'S');
     INSERT INTO users (email, name, role) VALUES ('eric@positivetribes.org', 'Eric', 'pt');
-    INSERT INTO items (client_id, project_id, kind, title, answer, tier, position) VALUES (1, 1, 'question', 'Q', 'Tammie: staff.', 'must', 1);
-    INSERT INTO events (client_id, item_id, action, item_title, item_kind, actor_email, actor_name) VALUES (1, 1, 'answered', 'Q', 'question', 'tammie@uep.org', 'Tammie');`);
+    INSERT INTO items (client_id, project_id, kind, title, answer, tier, position) VALUES (1, 1, 'question', 'Q', 'Tam: staff.', 'must', 1);
+    INSERT INTO events (client_id, item_id, action, item_title, item_kind, actor_email, actor_name) VALUES (1, 1, 'answered', 'Q', 'question', 'tammie@example.org', 'Tam');`);
   sqlite.exec(readFileSync(new URL('../migrations/0052_item_replies.sql', import.meta.url), 'utf8'));
   const q = sqlite.prepare('SELECT * FROM items WHERE id = 1').get();
   sqlite.exec(buildSql(q, { answer: "Eric: volunteers, it's weekdays." }));
   assert.deepEqual(sqlite.prepare('SELECT author_name, author_pt, body FROM item_replies ORDER BY id').all().map(r => ({ ...r })), [
-    { author_name: 'Tammie', author_pt: 0, body: 'Tammie: staff.' }, { author_name: 'Eric', author_pt: 1, body: "Eric: volunteers, it's weekdays." }]);
+    { author_name: 'Tam', author_pt: 0, body: 'Tam: staff.' }, { author_name: 'Eric', author_pt: 1, body: "Eric: volunteers, it's weekdays." }]);
   assert.equal(sqlite.prepare('SELECT answer FROM items WHERE id = 1').get().answer, "Eric: volunteers, it's weekdays.");
   assert.throws(() => buildSql(q, { answer: '' }), /replies now/);
 });

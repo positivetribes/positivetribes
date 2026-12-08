@@ -14,12 +14,12 @@ function setup(seed = '') {
     INSERT INTO clients (slug, name) VALUES ('uep', 'UEP'), ('safe', 'Sober AF');
     INSERT INTO projects (client_id, slug, name) VALUES (1, 'scheduler', 'Scheduler'), (2, 'chapters', 'Chapters');
     INSERT INTO users (email, name, role, client_id) VALUES
-      ('molly@uep.org', 'Molly', 'ed', 1), ('eric@positivetribes.org', 'Eric', 'pt', NULL), ('dana@safe.org', 'Dana', 'ed', 2),
-      ('tammie@uep.org', 'Tammie', 'staff', 1);
+      ('molly@example.org', 'Mo Director', 'ed', 1), ('eric@positivetribes.org', 'Eric', 'pt', NULL), ('dana@example.net', 'Dee', 'ed', 2),
+      ('tammie@example.org', 'Tam Staff', 'staff', 1);
     INSERT INTO items (client_id, project_id, kind, title, owner, tier, phase, position) VALUES
-      (1, 1, 'question', 'Who books rides?', 'Molly', 'must', 'review', 1),
+      (1, 1, 'question', 'Who books rides?', 'Mo Director', 'must', 'review', 1),
       (1, 1, 'change', 'Bigger logo', '', 'must', 'review', 2),
-      (2, 2, 'question', 'Chapter names?', 'Dana', 'must', 'review', 1);
+      (2, 2, 'question', 'Chapter names?', 'Dee', 'must', 'review', 1);
     ${seed}
   `);
   migrate(sqlite, '0052_item_replies.sql');
@@ -39,26 +39,26 @@ const listed = async (call, who, id = 1) => (await (await call(who, '/api/c/uep/
 test('migration: each answered question carries its answer over as the first reply, credited to the newest answerer', () => {
   const { sqlite, replies } = setup(`
     INSERT INTO items (client_id, project_id, kind, title, answer, tier, phase, position, updated_at) VALUES
-      (1, 1, 'question', 'Answered by Tammie last', 'Both', 'must', 'review', 3, '2026-12-01 10:00:00'),
+      (1, 1, 'question', 'Answered by Tam last', 'Both', 'must', 'review', 3, '2026-12-01 10:00:00'),
       (1, 1, 'question', 'No event', 'From the old site', 'must', 'review', 4, '2026-11-01 09:00:00'),
       (1, 1, 'question', 'Gone user', 'Hers', 'must', 'review', 5, '2026-11-02 09:00:00'),
       (1, 1, 'change', 'A change with our reply', 'Out of scope', 'must', 'review', 6, '2026-11-02 09:00:00'),
       (1, 1, 'question', 'Blank', '   ', 'must', 'review', 7, '2026-11-02 09:00:00');
     INSERT INTO events (client_id, item_id, action, item_title, item_kind, detail, actor_email, actor_name, at) VALUES
       (1, 4, 'answered', 'x', 'question', 'Old', 'eric@positivetribes.org', 'Eric Roberts', '2026-12-07 15:00:00'),
-      (1, 4, 'answered', 'x', 'question', 'Both', 'TAMMIE@uep.org', 'Tam', '2026-12-07 15:14:00'),
-      (1, 6, 'answered', 'x', 'question', 'Hers', 'left@uep.org', 'Lee', '2026-11-02 09:00:00'),
-      (2, 4, 'answered', 'x', 'question', 'Other client, same item id', 'dana@safe.org', 'Dana', '2026-12-08 00:00:00');
+      (1, 4, 'answered', 'x', 'question', 'Both', 'TAMMIE@example.org', 'T', '2026-12-07 15:14:00'),
+      (1, 6, 'answered', 'x', 'question', 'Hers', 'left@example.org', 'Lee', '2026-11-02 09:00:00'),
+      (2, 4, 'answered', 'x', 'question', 'Other client, same item id', 'dana@example.net', 'Dee', '2026-12-08 00:00:00');
   `);
   const all = sqlite.prepare('SELECT item_id, user_id, author_email, author_name, author_pt, body, created_at FROM item_replies ORDER BY item_id').all();
   assert.deepEqual(all.map(r => ({ ...r })), [
     // The newest answered event on this client's item wins (not the other client's event with the same item id);
     // the name is the user's current name.
-    { item_id: 4, user_id: 4, author_email: 'tammie@uep.org', author_name: 'Tammie', author_pt: 0, body: 'Both', created_at: '2026-12-07 15:14:00' },
+    { item_id: 4, user_id: 4, author_email: 'tammie@example.org', author_name: 'Tam Staff', author_pt: 0, body: 'Both', created_at: '2026-12-07 15:14:00' },
     // No answered event: Positive Tribes, dated when the item was last saved.
     { item_id: 5, user_id: null, author_email: '', author_name: 'Positive Tribes', author_pt: 1, body: 'From the old site', created_at: '2026-11-01 09:00:00' },
     // Someone no longer in users keeps the name the event logged.
-    { item_id: 6, user_id: null, author_email: 'left@uep.org', author_name: 'Lee', author_pt: 0, body: 'Hers', created_at: '2026-11-02 09:00:00' }
+    { item_id: 6, user_id: null, author_email: 'left@example.org', author_name: 'Lee', author_pt: 0, body: 'Hers', created_at: '2026-11-02 09:00:00' }
   ]);
   // Changes keep "Our reply" in items.answer; blank answers are not replies; items.answer is untouched.
   assert.equal(replies(7).length, 0);
@@ -69,12 +69,12 @@ test('migration: each answered question carries its answer over as the first rep
 test('two people answering keep both answers, oldest first, and items.answer is the newest', async () => {
   const { call, item, sqlite } = setup();
   assert.equal((await call('eric@positivetribes.org', R, 'POST', { body: 'Volunteers book them.' })).status, 201);
-  assert.equal((await call('tammie@uep.org', R, 'POST', { body: 'And staff on weekends.' })).status, 201);
+  assert.equal((await call('tammie@example.org', R, 'POST', { body: 'And staff on weekends.' })).status, 201);
   assert.equal(item(1).answer, 'And staff on weekends.');
-  const q = await listed(call, 'tammie@uep.org');
+  const q = await listed(call, 'tammie@example.org');
   assert.deepEqual(q.replies.map(r => [r.name, r.pt, r.body, r.mine, r.editable]), [
     ['Eric', true, 'Volunteers book them.', false, false],
-    ['Tammie', false, 'And staff on weekends.', true, true]]);
+    ['Tam Staff', false, 'And staff on weekends.', true, true]]);
   assert.match(q.replies[0].created_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
   assert.equal(q.replies[0].edited_at, null);
   // Never an email, for anyone.
@@ -84,55 +84,55 @@ test('two people answering keep both answers, oldest first, and items.answer is 
   assert.equal((await listed(call, 'eric@positivetribes.org', 2)).replies, undefined);
   // Each reply is the 'answered' event the bell, emails and Waiting on you already read.
   const events = sqlite.prepare("SELECT action, detail, actor_name FROM events WHERE item_id = 1 ORDER BY id").all();
-  assert.deepEqual(events.map(e => [e.action, e.detail, e.actor_name]), [['answered', 'Volunteers book them.', 'Eric'], ['answered', 'And staff on weekends.', 'Tammie']]);
+  assert.deepEqual(events.map(e => [e.action, e.detail, e.actor_name]), [['answered', 'Volunteers book them.', 'Eric'], ['answered', 'And staff on weekends.', 'Tam Staff']]);
 });
 
 test('a reply can close the question or change who answers; checks its input', async () => {
   const { call, item, sqlite } = setup();
-  assert.equal((await call('molly@uep.org', R, 'POST', { body: '  ' })).status, 400);
-  assert.equal((await call('molly@uep.org', R, 'POST', { body: 'x'.repeat(2001) })).status, 400);
-  assert.equal((await call('molly@uep.org', R, 'POST', { body: 'ok', done: 'yes' })).status, 400);
-  assert.equal((await call('molly@uep.org', R, 'POST', { body: 'ok', asks_back: true })).status, 403);
-  assert.equal((await call('molly@uep.org', '/api/c/uep/items/2/replies', 'POST', { body: 'ok' })).status, 400, 'questions only');
-  assert.equal((await call('molly@uep.org', R, 'POST', { body: 'ok' }, { 'content-type': 'text/plain' })).status, 415);
-  assert.equal((await call('molly@uep.org', R, 'POST', { body: 'ok' }, { origin: 'https://evil.example' })).status, 403);
-  assert.equal((await call('molly@uep.org', R + '/1', 'POST', { body: 'ok' })).status, 404);
-  assert.equal((await call('molly@uep.org', R, 'GET')).status, 404);
-  assert.equal((await call('molly@uep.org', R, 'POST', { body: 'Tammie knows', owner: 'Tammie' })).status, 201);
-  assert.equal(item(1).owner, 'Tammie');
-  assert.equal((await call('tammie@uep.org', R, 'POST', { body: 'Volunteers', done: true })).status, 201);
+  assert.equal((await call('molly@example.org', R, 'POST', { body: '  ' })).status, 400);
+  assert.equal((await call('molly@example.org', R, 'POST', { body: 'x'.repeat(2001) })).status, 400);
+  assert.equal((await call('molly@example.org', R, 'POST', { body: 'ok', done: 'yes' })).status, 400);
+  assert.equal((await call('molly@example.org', R, 'POST', { body: 'ok', asks_back: true })).status, 403);
+  assert.equal((await call('molly@example.org', '/api/c/uep/items/2/replies', 'POST', { body: 'ok' })).status, 400, 'questions only');
+  assert.equal((await call('molly@example.org', R, 'POST', { body: 'ok' }, { 'content-type': 'text/plain' })).status, 415);
+  assert.equal((await call('molly@example.org', R, 'POST', { body: 'ok' }, { origin: 'https://evil.example' })).status, 403);
+  assert.equal((await call('molly@example.org', R + '/1', 'POST', { body: 'ok' })).status, 404);
+  assert.equal((await call('molly@example.org', R, 'GET')).status, 404);
+  assert.equal((await call('molly@example.org', R, 'POST', { body: 'Tam knows', owner: 'Tam Staff' })).status, 201);
+  assert.equal(item(1).owner, 'Tam Staff');
+  assert.equal((await call('tammie@example.org', R, 'POST', { body: 'Volunteers', done: true })).status, 201);
   assert.equal(item(1).done, 1);
   assert.deepEqual(sqlite.prepare("SELECT action FROM events WHERE item_id = 1 ORDER BY id").all().map(e => e.action), ['answered', 'edited', 'answered']);
 });
 
 test('only the author edits or deletes a reply (Positive Tribes any); a stale edit is refused', async () => {
   const { call, item, replies } = setup();
-  await call('molly@uep.org', R, 'POST', { body: 'Volunteers' });
+  await call('molly@example.org', R, 'POST', { body: 'Volunteers' });
   const id = replies(1)[0].id;
-  assert.equal((await call('tammie@uep.org', R + '/' + id, 'PATCH', { body: 'Staff' })).status, 403);
-  assert.equal((await call('tammie@uep.org', R + '/' + id, 'DELETE')).status, 403);
-  assert.equal((await call('molly@uep.org', R + '/' + id, 'PATCH', { body: 'Volunteers, mostly', was: 'Volunteers' })).status, 200);
+  assert.equal((await call('tammie@example.org', R + '/' + id, 'PATCH', { body: 'Staff' })).status, 403);
+  assert.equal((await call('tammie@example.org', R + '/' + id, 'DELETE')).status, 403);
+  assert.equal((await call('molly@example.org', R + '/' + id, 'PATCH', { body: 'Volunteers, mostly', was: 'Volunteers' })).status, 200);
   assert.equal(item(1).answer, 'Volunteers, mostly');
   assert.ok(replies(1)[0].edited_at);
-  // Eric fixes a typo while Molly's second tab still shows the first version: her save is refused, nothing lost.
+  // Eric fixes a typo while Mo's second tab still shows the first version: her save is refused, nothing lost.
   assert.equal((await call('eric@positivetribes.org', R + '/' + id, 'PATCH', { body: 'Volunteers, mostly.' })).status, 200);
-  const stale = await call('molly@uep.org', R + '/' + id, 'PATCH', { body: 'Volunteers only', was: 'Volunteers, mostly' });
+  const stale = await call('molly@example.org', R + '/' + id, 'PATCH', { body: 'Volunteers only', was: 'Volunteers, mostly' });
   assert.equal(stale.status, 409);
   const body = await stale.json();
   assert.match(body.error, /changed while you were editing/);
   assert.equal(body.items.find(i => i.id === 1).replies[0].body, 'Volunteers, mostly.');
   assert.equal(replies(1)[0].body, 'Volunteers, mostly.');
-  assert.equal((await call('molly@uep.org', R + '/' + id, 'PATCH', { body: '' })).status, 400);
+  assert.equal((await call('molly@example.org', R + '/' + id, 'PATCH', { body: '' })).status, 400);
   // Deleting the last reply empties the answer and any asks-back.
   await call('eric@positivetribes.org', R, 'POST', { body: 'Which days?', asks_back: true });
   assert.equal(item(1).asks_back, 1);
   await call('eric@positivetribes.org', R + '/' + replies(1)[1].id, 'DELETE');
   assert.equal(item(1).answer, 'Volunteers, mostly.');
   assert.equal(item(1).asks_back, 1, 'a reply is still there');
-  assert.equal((await call('molly@uep.org', R + '/' + id, 'DELETE')).status, 200);
+  assert.equal((await call('molly@example.org', R + '/' + id, 'DELETE')).status, 200);
   assert.equal(item(1).answer, '');
   assert.equal(item(1).asks_back, 0);
-  assert.equal((await call('molly@uep.org', R + '/' + id, 'DELETE')).status, 404);
+  assert.equal((await call('molly@example.org', R + '/' + id, 'DELETE')).status, 404);
 });
 
 test('asks-back: our reply sets it, the client\'s reply clears it, closing clears it', async () => {
@@ -141,7 +141,7 @@ test('asks-back: our reply sets it, the client\'s reply clears it, closing clear
   assert.equal(item(1).asks_back, 1);
   await call('eric@positivetribes.org', R, 'POST', { body: 'Also: by Friday, please.' });
   assert.equal(item(1).asks_back, 1, 'left alone when not sent');
-  await call('molly@uep.org', R, 'POST', { body: '(a)' });
+  await call('molly@example.org', R, 'POST', { body: '(a)' });
   assert.equal(item(1).asks_back, 0);
   await call('eric@positivetribes.org', R, 'POST', { body: 'One more: who signs?', asks_back: true, done: true });
   assert.equal(item(1).asks_back, 0);
@@ -149,15 +149,15 @@ test('asks-back: our reply sets it, the client\'s reply clears it, closing clear
 
 test('replies stay inside their client', async () => {
   const { call, replies } = setup();
-  await call('molly@uep.org', R, 'POST', { body: 'Volunteers' });
+  await call('molly@example.org', R, 'POST', { body: 'Volunteers' });
   const id = replies(1)[0].id;
-  assert.equal((await call('dana@safe.org', R, 'POST', { body: 'hi' })).status, 404);
-  assert.equal((await call('dana@safe.org', R + '/' + id, 'DELETE')).status, 404);
+  assert.equal((await call('dana@example.net', R, 'POST', { body: 'hi' })).status, 404);
+  assert.equal((await call('dana@example.net', R + '/' + id, 'DELETE')).status, 404);
   // A reply id from another item (or another client's item) is not found through this one.
-  assert.equal((await call('dana@safe.org', '/api/c/safe/items/3/replies/' + id, 'DELETE')).status, 404);
+  assert.equal((await call('dana@example.net', '/api/c/safe/items/3/replies/' + id, 'DELETE')).status, 404);
   assert.equal((await call('eric@positivetribes.org', '/api/c/safe/items/3/replies/' + id, 'PATCH', { body: 'x' })).status, 404);
   assert.equal((await call('eric@positivetribes.org', '/api/c/safe/items/1/replies', 'POST', { body: 'x' })).status, 404, 'item 1 is UEP\'s');
-  const safeQ = (await (await call('dana@safe.org', '/api/c/safe/items')).json()).items[0];
+  const safeQ = (await (await call('dana@example.net', '/api/c/safe/items')).json()).items[0];
   assert.deepEqual(safeQ.replies, []);
   assert.equal(replies(1).length, 1);
 });
@@ -165,14 +165,14 @@ test('replies stay inside their client', async () => {
 test('an answer sent the old way (PATCH answer) is added as a reply, never written over another', async () => {
   const { call, item, replies } = setup();
   await call('eric@positivetribes.org', '/api/c/uep/items/1', 'PATCH', { answer: 'Eric: volunteers.' });
-  // Tammie's page was opened before Eric answered: her save used to replace his (UEP #277).
-  assert.equal((await call('tammie@uep.org', '/api/c/uep/items/1', 'PATCH', { owner: 'Molly', answer: 'Tammie: staff too.', done: false })).status, 200);
-  assert.deepEqual(replies(1).map(r => [r.author_name, r.body]), [['Eric', 'Eric: volunteers.'], ['Tammie', 'Tammie: staff too.']]);
-  assert.equal(item(1).answer, 'Tammie: staff too.');
+  // Tam's page was opened before Eric answered: her save used to replace his.
+  assert.equal((await call('tammie@example.org', '/api/c/uep/items/1', 'PATCH', { owner: 'Mo Director', answer: 'Tam: staff too.', done: false })).status, 200);
+  assert.deepEqual(replies(1).map(r => [r.author_name, r.body]), [['Eric', 'Eric: volunteers.'], ['Tam Staff', 'Tam: staff too.']]);
+  assert.equal(item(1).answer, 'Tam: staff too.');
   // The same text again adds nothing; clearing it is refused (delete the reply instead).
-  await call('tammie@uep.org', '/api/c/uep/items/1', 'PATCH', { answer: 'Tammie: staff too.' });
+  await call('tammie@example.org', '/api/c/uep/items/1', 'PATCH', { answer: 'Tam: staff too.' });
   assert.equal(replies(1).length, 2);
-  assert.equal((await call('tammie@uep.org', '/api/c/uep/items/1', 'PATCH', { answer: '' })).status, 400);
+  assert.equal((await call('tammie@example.org', '/api/c/uep/items/1', 'PATCH', { answer: '' })).status, 400);
   // A change's reply is still one field ("Our reply"), with no thread.
   await call('eric@positivetribes.org', '/api/c/uep/items/2', 'PATCH', { answer: 'Out of scope.' });
   assert.equal(item(2).answer, 'Out of scope.');
@@ -183,7 +183,7 @@ test('stale-write guard: an edit based on an older title or details is refused w
   const { call, item, sqlite } = setup();
   const P = '/api/c/uep/items/1';
   assert.equal((await call('eric@positivetribes.org', P, 'PATCH', { title: 'Who books the rides?', was: { title: 'Who books rides?' } })).status, 200);
-  const stale = await call('molly@uep.org', P, 'PATCH', { title: 'Who books rides and vans?', details: 'Weekends too', was: { title: 'Who books rides?', details: '' } });
+  const stale = await call('molly@example.org', P, 'PATCH', { title: 'Who books rides and vans?', details: 'Weekends too', was: { title: 'Who books rides?', details: '' } });
   assert.equal(stale.status, 409);
   const body = await stale.json();
   assert.deepEqual(body.conflict, ['title']);
@@ -192,17 +192,27 @@ test('stale-write guard: an edit based on an older title or details is refused w
   assert.equal(item(1).title, 'Who books the rides?');
   assert.equal(item(1).details, '', 'nothing from the refused save was written');
   // Fields the editor didn't base on are not checked; a move or a reply in between is no conflict.
-  await call('molly@uep.org', '/api/c/uep/items/1/replies', 'POST', { body: 'Volunteers' });
-  assert.equal((await call('molly@uep.org', P, 'PATCH', { details: 'Weekends too', was: { details: '' } })).status, 200);
-  assert.equal((await call('molly@uep.org', P, 'PATCH', { was: 'old' })).status, 400);
+  await call('molly@example.org', '/api/c/uep/items/1/replies', 'POST', { body: 'Volunteers' });
+  assert.equal((await call('molly@example.org', P, 'PATCH', { details: 'Weekends too', was: { details: '' } })).status, 200);
+  assert.equal((await call('molly@example.org', P, 'PATCH', { was: 'old' })).status, 400);
   // Requests without was (one-tap buttons, scripts) work as before.
-  assert.equal((await call('molly@uep.org', P, 'PATCH', { tier: 'nice' })).status, 200);
+  assert.equal((await call('molly@example.org', P, 'PATCH', { tier: 'nice' })).status, 200);
   assert.equal(sqlite.prepare('SELECT tier FROM items WHERE id = 1').get().tier, 'nice');
 });
 
 test('deleting a question deletes its replies', async () => {
   const { call, replies } = setup();
-  await call('molly@uep.org', R, 'POST', { body: 'Volunteers' });
+  await call('molly@example.org', R, 'POST', { body: 'Volunteers' });
   assert.equal((await call('eric@positivetribes.org', '/api/c/uep/items/1', 'DELETE')).status, 200);
   assert.equal(replies(1).length, 0);
+});
+
+test('a reply someone else edited says who edited it; the author\'s own edit does not', async () => {
+  const { call, replies } = setup();
+  await call('molly@example.org', R, 'POST', { body: 'Volunteers' });
+  const id = replies(1)[0].id;
+  await call('eric@positivetribes.org', R + '/' + id, 'PATCH', { body: 'Volunteers.' });
+  assert.equal((await listed(call, 'molly@example.org')).replies[0].edited_by, 'Eric');
+  await call('molly@example.org', R + '/' + id, 'PATCH', { body: 'Volunteers, mostly.' });
+  assert.equal((await listed(call, 'molly@example.org')).replies[0].edited_by, '');
 });

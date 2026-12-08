@@ -16,14 +16,14 @@ const iso = at => at ? String(at).replace(' ', 'T') + (String(at).endsWith('Z') 
 // wrote it, when, and what this viewer may do with it. Never an email.
 export async function repliesFor(db, clientId, user) {
   const { results } = await db.prepare(
-    `SELECT r.id, r.item_id, r.user_id, r.author_email, r.author_name, r.author_pt, r.body, r.created_at, r.edited_at
+    `SELECT r.id, r.item_id, r.user_id, r.author_email, r.author_name, r.author_pt, r.body, r.created_at, r.edited_at, r.edited_by
      FROM item_replies r JOIN items i ON i.id = r.item_id AND i.client_id = r.client_id
      WHERE r.client_id = ? ORDER BY r.item_id, r.id`
   ).bind(clientId).all();
   const map = new Map();
   for (const r of results) {
     const mine = isMine(r, user);
-    const reply = { id: r.id, name: r.author_name, pt: Boolean(r.author_pt), body: r.body, created_at: iso(r.created_at), edited_at: iso(r.edited_at), mine, editable: mine || user.role === 'pt' };
+    const reply = { id: r.id, name: r.author_name, pt: Boolean(r.author_pt), body: r.body, created_at: iso(r.created_at), edited_at: iso(r.edited_at), edited_by: r.edited_by || '', mine, editable: mine || user.role === 'pt' };
     if (!map.has(r.item_id)) map.set(r.item_id, []);
     map.get(r.item_id).push(reply);
   }
@@ -94,7 +94,9 @@ export async function handleReplies({ db, user, client, item, replyId, method, i
     }
     if (body === reply.body) return { status: 200 };
     await db.batch([
-      db.prepare('UPDATE item_replies SET body = ?, edited_at = CURRENT_TIMESTAMP WHERE id = ? AND client_id = ?').bind(body, reply.id, client.id),
+      // Words someone else changed say so under the author's name ("edited by Eric"); the author's own edit clears it.
+      db.prepare('UPDATE item_replies SET body = ?, edited_at = CURRENT_TIMESTAMP, edited_by = ? WHERE id = ? AND client_id = ?')
+        .bind(body, isMine(reply, user) ? '' : authorName(user, client), reply.id, client.id),
       syncAnswer(db, client.id, item.id),
       // An edited answer is news the way it was before threads (bells, New answers, client emails).
       event('answered', clip(body))
