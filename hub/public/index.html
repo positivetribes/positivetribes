@@ -332,7 +332,7 @@ section.tier h2{font-size:22px;display:flex;align-items:center;gap:10px;flex-wra
 .part-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 12px;align-items:start;padding:10px 0;margin:0;border-top:1px solid var(--line);font-weight:400;font-size:16px}
 .pick-list>.part-row:first-child,.pick-list>legend+.part-row{border-top:0}
 label.part-row{cursor:pointer}
-.part-row input[type=checkbox]{width:20px;height:20px;margin:2px 0 0;accent-color:var(--client)}
+.estimate .part-row input[type=checkbox]{width:20px;height:20px;margin:2px 0 0;accent-color:var(--client)}
 .pick-mark{width:20px;text-align:center;font-weight:700;color:var(--ok);line-height:24px}
 .pick-what{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
 .pick-what .pick-name{font-weight:600}
@@ -355,7 +355,7 @@ label.part-row{cursor:pointer}
 .line-edit{display:flex;flex-direction:column;gap:6px;padding-bottom:8px;border-bottom:1px dotted var(--line)}
 .line-opts{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.line-opts label{display:flex;align-items:center;gap:6px;margin:0;font-weight:400;font-size:14px}
 .line-opts input[type=text]{flex:1 1 220px;min-width:0}.line-opts select{max-width:16em}
-.line-opts input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--client)}
+.estimate input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:var(--client)}
 .line-row .meta{white-space:nowrap}
 .estimate input[type=number]{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
 @media (max-width:560px){.line-row{flex-wrap:wrap}.line-row input[type=text]{flex:1 1 100%}}
@@ -1776,8 +1776,11 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       if (!chosen().length) { err.textContent = 'Tick at least one part first, or choose Not now.'; err.hidden = false; return; }
       decideEstimate(item, 'now', [...picks].sort((a, b) => a - b), err);
     } });
-    const later = e.later_ok && h('button', { class: 'btn ghost small', type: 'button', ...off, onclick: () => decideEstimate(item, 'later', [...picks].sort((a, b) => a - b), err) });
+    const later = e.later_ok && h('button', { class: 'btn ghost', type: 'button', ...off, onclick: () => decideEstimate(item, 'later', [...picks].sort((a, b) => a - b), err) });
     const laterNote = h('p', { class: 'meta' });
+    const billing = h('p', { class: 'meta' });
+    const bill = laterOk => e.donated ? 'Positive Tribes covers this one: nothing goes on your invoice.'
+      : (laterOk ? 'Added to the build, it’s billed' : 'Billed') + ' on the invoice for the phase it ships in, once you accept that phase.' + (laterOk ? ' After launch uses care-plan credits instead.' : '');
     const boxes = lines.map((l, n) => l.optional ? h('input', { type: 'checkbox', 'aria-labelledby': uid + '-' + n, ...(off.disabled ? { disabled: true } : {}) }) : null);
     const update = () => {
       boxes.forEach((b, n) => { if (b) b.checked = picks.has(n); });
@@ -1788,8 +1791,10 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       if (later) {
         const fits = ns.length > 0 && mins <= e.later_max_minutes;
         later.hidden = !fits; later.textContent = 'After launch · ' + creditsText(mins);
+        billing.textContent = bill(fits);
         laterNote.textContent = ns.length && !fits ? 'After launch fits up to ' + hoursText(e.later_max_minutes) + ' from your care plan, so this pick is better added to the build.' : '';
       }
+      if (!later) billing.textContent = bill(false);
       if (ns.length) err.hidden = true;
     };
     boxes.forEach((b, n) => b && b.addEventListener('change', () => {
@@ -1821,8 +1826,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       h('p', { class: 'muted' }, 'Tick the parts you want. You pay only for what you tick.'),
       list, note,
       h('div', { class: 'pick-sum' }, h('span', { class: 'meta' }, 'Your pick'), total),
-      h('p', { class: 'meta' }, e.donated ? 'Positive Tribes covers this one: nothing goes on your invoice.' : 'Billed on the invoice for the phase it ships in, once you accept that phase.'),
-      h('div', { class: 'actions' }, add, later, h('button', { class: 'btn ghost small', type: 'button', ...off, onclick: () => decideEstimate(item, 'not_now') }, 'Not now, keep on wishlist')),
+      billing,
+      h('div', { class: 'actions' }, add, later, h('button', { class: 'btn ghost', type: 'button', ...off, onclick: () => decideEstimate(item, 'not_now') }, 'Not now, keep on wishlist')),
       err, laterNote];
   }
   // The estimate at a glance, in the card's top row. No pill means no estimate (many changes never need one).
@@ -1929,7 +1934,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
 
   // embedded: shown under a reply in a question's thread (the pick list beside its explanation). The client's controls
   // stay; Positive Tribes' own (Re-estimate, Send, Withdraw, the form) live on the change card only.
-  function estimateBlock(item, { embedded = false, heading = null } = {}) {
+  function estimateBlock(item, { embedded = false, heading = null, extra = null } = {}) {
     if (item.kind !== 'change' || item.done) return null;
     const e = item.estimate, ptNow = viewer().role === 'pt' && !state.preview && !embedded;
     const nodes = [];
@@ -1996,6 +2001,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
           const totalNote = h('p', { class: 'meta' });
           const sync = () => {
             hours.disabled = rows.length > 0; if (rows.length) hours.value = sum();
+            // With lines, the hours are their sum (said under the lines), so the single Hours box steps aside.
+            if (hours.closest('label')) hours.closest('label').hidden = rows.length > 0;
             totalNote.textContent = !rows.length ? 'Add lines to show the client what the hours include (optional).'
               : rows.some(l => l.optional) ? 'Up to ' + sum() + ' hours if every part is picked. The client ticks the optional lines; the rest are always included.'
               : 'Total from the lines: ' + sum() + ' hours';
@@ -2044,7 +2051,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
             }
             return '';
           };
-          nodes.push(h('div', { class: 'stack' }, h('label', {}, 'Hours ', hours), lineEditor, schedule, scope, h('label', {}, gift, ' Donate this (Positive Tribes covers it)'), formError, h('div', { class: 'actions' },
+          nodes.push(h('div', { class: 'stack' }, h('label', { hidden: rows.length > 0 }, 'Hours ', hours), lineEditor, schedule, scope, h('label', {}, gift, ' Donate this (Positive Tribes covers it)'), formError, h('div', { class: 'actions' },
             h('button', { class: 'btn small', type: 'button', onclick: () => {
               const problem = check();
               if (problem) { formError.textContent = problem; formError.hidden = false; return; }
@@ -2062,6 +2069,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     }
     // Clients see the sticker once a donated estimate is sent; Positive Tribes sees it on the draft too.
     const gifted = e && e.donated && ['offered', 'approved_now'].concat(ptNow ? ['draft'] : []).includes(e.status);
+    if (extra && nodes.length) nodes.push(...extra);
     if (gifted && nodes.length) nodes.unshift(giftBadge(e.status === 'approved_now' ? 'Positive Tribes donated this change.' : 'Positive Tribes offers this change at no charge.'));
     return nodes.length ? h('div', { class: 'estimate stack' + (gifted ? ' gifted' : '') }, nodes) : null;
   }
@@ -2623,7 +2631,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     // When this viewer has a pick list to decide on this card (or under one of its replies), "Add N to the build" is
     // the card's one filled button, so the card's own Edit/Reply goes quiet.
     const picksHere = i => Boolean(i && i.kind === 'change' && i.estimate && i.estimate.status === 'offered' && i.estimate.pick && i.estimate.can_decide && !state.preview);
-    const picking = picksHere(item) || (item.replies || []).some(r => r.change_id && picksHere(state.items.find(i => i.id === r.change_id)));
+    const picking = picksHere(item) || (item.replies || []).some(r => r.change_id && picksHere(state.items.find(i => i.id === r.change_id)))
+      || Boolean(settleReply(item)) || state.estimating === item.id;
     const more = !item.done || isPt ? h('details', { class: 'more-actions', ...(state.moreOpen === item.id ? { open: true } : {}), ontoggle: e => { if (e.target.open) state.moreOpen = item.id; else if (state.moreOpen === item.id) state.moreOpen = null; } },
       h('summary', {}, 'More options'),
       h('div', { class: 'stack' },
@@ -2707,16 +2716,28 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
           live && r.editable && h('span', { class: 'reply-acts' },
             h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Edit ' + (r.mine ? 'your' : r.name + '’s') + ' reply from ' + days[n],
               onclick: () => { Object.assign(state, { editing: item.id, editMode: 'reply', replyEdit: r.id, conflict: null, confirmReply: null }); render(); const f = $('e-reply-edit'); if (f) f.focus(); } }, 'Edit'))),
-        editing && editing.id === r.id ? [editing.note, editing.field] : [...replyBody(r), replyChange(r, !editing)]))));
+        editing && editing.id === r.id ? [editing.note, editing.field] : [...replyBody(r), replyChange(r, !editing, item)]))));
   }
   // A change card Positive Tribes showed under a reply: its link, and on the card (not inside an editor) its estimate,
   // with the pick list for whoever decides, so the explanation and the choice sit together.
-  function replyChange(r, live) {
+  // After the client decides the change shown under a reply, the question it explained may be settled: offer a one-tap
+  // close on the newest such reply (never automatic: a question can hold other open points). Clients only.
+  function settleReply(item) {
+    if (item.kind !== 'question' || item.done || viewer().role === 'pt' || state.preview) return null;
+    const decided = r => { const c = r.change_id && state.items.find(i => i.id === r.change_id && i.kind === 'change');
+      return Boolean(c && !c.done && c.estimate && ['approved_now', 'approved_later', 'not_now'].includes(c.estimate.status)); };
+    const r = [...(item.replies || [])].reverse().find(decided);
+    return r ? r.id : null;
+  }
+  function replyChange(r, live, question) {
     const c = r.change_id && state.items.find(i => i.id === r.change_id && i.kind === 'change');
     if (!c) return null;
     const link = h('a', { class: 'reply-change-link', href: '#/' + state.slug + '/backlog/' + c.id }, 'Change #' + (c.legacy_id || c.id) + ': ' + c.title);
+    const settle = live && question && settleReply(question) === r.id && [
+      h('p', { class: 'meta' }, 'Does this settle the question?'),
+      h('div', { class: 'actions' }, h('button', { class: 'btn small', type: 'button', onclick: () => act(base() + '/items/' + question.id, patch({ done: true })) }, 'Mark question answered'))];
     // On the card, the link heads the change's own estimate box; with no estimate to show (or inside an editor), just the link.
-    const box = live && estimateBlock(c, { embedded: true, heading: link });
+    const box = live && estimateBlock(c, { embedded: true, heading: link, extra: settle });
     return h('div', { class: 'reply-change' }, box || link);
   }
   // The change cards a reply can show (Positive Tribes, in the reply editor): this client's open suggested changes.
