@@ -23,6 +23,7 @@ function setup(seed = '') {
     ${seed}
   `);
   migrate(sqlite, '0052_item_replies.sql');
+  migrate(sqlite, '0053_estimate_picks.sql');
   const env = { DB: db, HUB_DEV: '1', ASSETS: { fetch: () => new Response('asset') } };
   const call = (who, path, method = 'GET', payload, headers = {}) => worker.fetch(new Request('http://localhost' + path, {
     method,
@@ -215,4 +216,35 @@ test('a reply someone else edited says who edited it; the author\'s own edit doe
   assert.equal((await listed(call, 'molly@example.org')).replies[0].edited_by, 'Eric');
   await call('molly@example.org', R + '/' + id, 'PATCH', { body: 'Volunteers, mostly.' });
   assert.equal((await listed(call, 'molly@example.org')).replies[0].edited_by, '');
+});
+
+test('a reply can show a change card under it: Positive Tribes only, same client, suggested changes only', async () => {
+  const { sqlite, call, replies } = setup(`INSERT INTO items (client_id, project_id, kind, title, tier, phase, position) VALUES (2, 2, 'change', 'Their change', 'nice', 'review', 2);`);
+  const PT = 'eric@positivetribes.org';
+  // Item 2 is UEP's change; item 3 is a Sober AF question; item 4 is Sober AF's change.
+  assert.equal((await call('molly@example.org', R, 'POST', { body: 'See the card', change_id: 2 })).status, 403, 'clients do not link cards');
+  assert.equal((await call(PT, R, 'POST', { body: 'x', change_id: 4 })).status, 404, 'another client\'s change');
+  assert.equal((await call(PT, R, 'POST', { body: 'x', change_id: 1 })).status, 404, 'a question is not a change card');
+  assert.equal((await call(PT, R, 'POST', { body: 'x', change_id: 'two' })).status, 404);
+  assert.equal(replies(1).length, 0, 'nothing saved by a refused link');
+  const r = await call(PT, R, 'POST', { body: 'Pick the parts you want below.', change_id: 2 });
+  assert.equal(r.status, 201);
+  const id = replies(1)[0].id;
+  assert.equal(replies(1)[0].change_item_id, 2);
+  assert.equal((await listed(call, 'tammie@example.org')).replies[0].change_id, 2, 'everyone on the client\'s hub sees the card under the reply');
+  // Positive Tribes can move or clear the card on an existing reply without it counting as an edit.
+  const events = () => sqlite.prepare("SELECT COUNT(*) AS n FROM events WHERE action = 'answered'").get().n;
+  const before = events();
+  assert.equal((await call(PT, R + '/' + id, 'PATCH', { body: 'Pick the parts you want below.', change_id: null })).status, 200);
+  assert.equal(replies(1)[0].change_item_id, null);
+  assert.equal(replies(1)[0].edited_at, null, 'not an edit of the words');
+  assert.equal(events(), before, 'no bell for showing a card');
+  assert.equal((await call(PT, R + '/' + id, 'PATCH', { body: 'Pick the parts you want below.', change_id: 2 })).status, 200);
+  assert.equal((await call('molly@example.org', '/api/c/uep/items/1/replies', 'POST', { body: 'ok' })).status, 201);
+  const mine = replies(1)[1].id;
+  assert.equal((await call('molly@example.org', R + '/' + mine, 'PATCH', { body: 'ok', change_id: 2 })).status, 403, 'not even on their own reply');
+  // Deleting the change card leaves the reply and drops the link.
+  assert.equal((await call(PT, '/api/c/uep/items/2', 'DELETE')).status, 200);
+  assert.equal(replies(1)[0].change_item_id, null);
+  assert.equal((await listed(call, PT)).replies[0].change_id, null);
 });

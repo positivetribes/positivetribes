@@ -327,7 +327,32 @@ section.tier h2{font-size:22px;display:flex;align-items:center;gap:10px;flex-wra
 .estimate input[type=number]{width:6em}
 .est-lines{list-style:none;margin:6px 0 0;padding:0}.est-lines li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px dotted var(--line)}.est-lines li:last-child{border-bottom:0}.est-lines .h{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
 .est-included summary{cursor:pointer;font-weight:600}
+/* Pick lists (migration 0053): optional parts the director ticks; the price column lines up, a part not chosen is greyed. */
+.pick-list{list-style:none;margin:2px 0 0;padding:0;border:0;min-width:0}
+.pick-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 12px;align-items:start;padding:10px 0;margin:0;border-top:1px solid var(--line);font-weight:400;font-size:16px}
+.pick-list>.pick-row:first-child,.pick-list>legend+.pick-row{border-top:0}
+label.pick-row{cursor:pointer}
+.pick-row input[type=checkbox]{width:20px;height:20px;margin:2px 0 0;accent-color:var(--client)}
+.pick-mark{width:20px;text-align:center;font-weight:700;color:var(--ok);line-height:24px}
+.pick-what{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+.pick-what .pick-name{font-weight:600}
+.pick-what .meta{white-space:normal}
+.pick-price{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+.pick-price .meta{display:block;font-weight:400}
+.pick-row.off{color:var(--muted)}.pick-row.off .pick-name,.pick-row.off .pick-price{font-weight:400}
+.pick-sum{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;padding-top:10px;border-top:2px solid var(--line)}
+.pick-sum .big{font-variant-numeric:tabular-nums}
+.pick-note:empty{display:none}
+/* A change card shown under a reply: its own box on the card colour, words in normal case (the thread heads are caps). */
+.reply-change{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.reply-change>a{font-weight:600;font-size:15px}
+.answer .reply-change .estimate{background:var(--card)}
+.answer .reply-change b{display:inline;font-size:inherit;letter-spacing:0;text-transform:none;color:inherit}
+.answer .reply-change .estimate>b:first-child{display:block}
 .line-row{display:flex;gap:8px;align-items:center}.line-row input[type=text]{flex:1;min-width:0}
+.line-edit{display:flex;flex-direction:column;gap:6px;padding-bottom:8px;border-bottom:1px dotted var(--line)}
+.line-opts{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}.line-opts label{display:flex;align-items:center;gap:6px;margin:0;font-weight:400;font-size:14px}
+.line-opts input[type=text]{flex:1 1 220px;min-width:0}.line-opts select{max-width:16em}
 .care-meter{display:grid;grid-template-columns:repeat(auto-fill,minmax(18px,1fr));gap:5px;max-width:420px}
 .care-meter i{height:14px;border-radius:4px;background:var(--soft)}
 .care-meter i.used{background:var(--ok)}.care-meter i.roll{background:var(--idea-bg);outline:1.5px dashed var(--idea);outline-offset:-1.5px}
@@ -1686,12 +1711,109 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       await reloadItems(); render();
     } catch (e) { fail(e.message); }
   }
-  async function decideEstimate(item, choice) {
+  // errorBox: on a pick list, a refused pick shows under its buttons, not at the page top.
+  async function decideEstimate(item, choice, lines, errorBox) {
     showError('');
+    const fail = message => { if (errorBox) { errorBox.textContent = message; errorBox.hidden = false; } else showError(message); };
     try {
-      const data = await api(base() + '/items/' + item.id + '/estimate/decide', post({ choice, version: item.estimate.version }));
+      const data = await api(base() + '/items/' + item.id + '/estimate/decide', post({ choice, version: item.estimate.version, ...(lines ? { lines } : {}) }));
+      if (state.picks) delete state.picks[item.id];
       state.items = data.items; render();
-    } catch (e) { showError(e.message); try { await reloadItems(); render(); } catch {} }
+    } catch (e) {
+      fail(e.message);
+      // A changed or already-decided estimate: show the current one. A refused pick keeps the ticks to fix.
+      if (e.status === 409 || !errorBox) { try { await reloadItems(); render(); } catch {} }
+    }
+  }
+
+  // ---- Pick lists: optional parts the director ticks, then one decision (src/estimates.js, migration 0053) ----
+  // Lines that are not optional are always in. An optional line can need one earlier line: ticking it ticks that one
+  // too, and unticking a needed line unticks what needs it, each with a short note. The page shows a running total;
+  // the server works the total out again from the lines and refuses a pick that breaks a need.
+  const hoursText = m => m === 60 ? '1 hour' : m < 60 ? m + ' minutes' : (Number.isInteger(m / 60) ? m / 60 : (m / 60).toFixed(1)) + ' hours';
+  const usdText = c => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+  const creditsText = m => (m / 30) + (m === 30 ? ' credit' : ' credits');
+  const andList = names => names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+  // One part as a row: tick box (or mark), name, one-line note, what it needs, price and hours.
+  function pickRow(e, l, { box, mark, off, status, tag = 'li' } = {}) {
+    const need = Number.isInteger(l.needs) && e.lines[l.needs];
+    const what = h('span', { class: 'pick-what' },
+      h('span', { class: 'pick-name', id: box ? box.getAttribute('aria-labelledby') : null }, l.label),
+      l.note && h('span', { class: 'meta' }, l.note),
+      status ? h('span', { class: 'meta' }, status) : !l.optional ? h('span', { class: 'meta' }, 'Always included') : need && h('span', { class: 'meta' }, 'Needs ' + need.label));
+    const price = h('span', { class: 'pick-price' }, e.donated ? 'Free' : l.price_label, h('span', { class: 'meta' }, l.hours_label));
+    return box ? h('label', { class: 'pick-row' }, box, what, price)
+      : h(tag, { class: 'pick-row' + (off ? ' off' : '') }, h('span', { class: 'pick-mark', 'aria-hidden': 'true' }, mark || ''), what, price);
+  }
+  // Read-only: everyone sees every part and its price; an approved list marks what was chosen and greys the rest.
+  function pickReadList(e) {
+    const decided = typeof e.chosen_count === 'number';
+    return h('ul', { class: 'pick-list', 'aria-label': 'Parts' }, e.lines.map(l => decided
+      ? pickRow(e, l, { mark: l.chosen ? '\u2713' : '', off: !l.chosen, status: l.chosen ? (l.optional ? 'Chosen' : 'Always included') : 'Not chosen' })
+      : pickRow(e, l, { status: l.optional ? (Number.isInteger(l.needs) ? 'Optional · needs ' + e.lines[l.needs].label : 'Optional') : 'Always included' })));
+  }
+  // The director's pick list. off: Preview as (shown, switched off). The ticks live in state.picks[item.id].
+  function pickForm(item, e, off) {
+    state.picks = state.picks || {};
+    const lines = e.lines, uid = 'pick-' + item.id + '-' + (pickForm.seq = (pickForm.seq || 0) + 1);
+    const picks = new Set((state.picks[item.id] || []).filter(n => lines[n] && lines[n].optional));
+    const note = h('p', { class: 'pick-note meta', 'aria-live': 'polite' });
+    const total = h('p', { class: 'big', 'aria-live': 'polite' });
+    const err = h('p', { class: 'error', role: 'alert', hidden: true });
+    const chosen = () => lines.map((_, n) => n).filter(n => !lines[n].optional || picks.has(n));
+    const sum = (ns, key) => ns.reduce((t, n) => t + lines[n][key], 0);
+    const add = h('button', { class: 'btn small', type: 'button', ...off, onclick: () => {
+      if (!chosen().length) { err.textContent = 'Tick at least one part first, or choose Not now.'; err.hidden = false; return; }
+      decideEstimate(item, 'now', [...picks].sort((a, b) => a - b), err);
+    } });
+    const later = e.later_ok && h('button', { class: 'btn ghost small', type: 'button', ...off, onclick: () => decideEstimate(item, 'later', [...picks].sort((a, b) => a - b), err) });
+    const laterNote = h('p', { class: 'meta' });
+    const boxes = lines.map((l, n) => l.optional ? h('input', { type: 'checkbox', 'aria-labelledby': uid + '-' + n, ...(off.disabled ? { disabled: true } : {}) }) : null);
+    const update = () => {
+      boxes.forEach((b, n) => { if (b) b.checked = picks.has(n); });
+      state.picks[item.id] = [...picks];
+      const ns = chosen(), mins = sum(ns, 'minutes'), cents = sum(ns, 'price_cents');
+      total.textContent = ns.length ? ns.length + (ns.length === 1 ? ' part' : ' parts') + ' · ' + hoursText(mins) + ' · ' + (e.donated ? usdText(cents) + ' value, donated' : usdText(cents)) : 'Nothing ticked yet';
+      add.textContent = ns.length ? 'Add ' + ns.length + ' to the build · ' + (e.donated ? 'free' : usdText(cents)) : 'Add to the build';
+      if (later) {
+        const fits = ns.length > 0 && mins <= e.later_max_minutes;
+        later.hidden = !fits; later.textContent = 'After launch · ' + creditsText(mins);
+        laterNote.textContent = ns.length && !fits ? 'After launch fits up to ' + hoursText(e.later_max_minutes) + ' from your care plan, so this pick is better added to the build.' : '';
+      }
+      if (ns.length) err.hidden = true;
+    };
+    boxes.forEach((b, n) => b && b.addEventListener('change', () => {
+      const name = lines[n].label;
+      if (b.checked) {
+        // Tick what it needs, all the way up.
+        const added = [];
+        picks.add(n);
+        for (let j = lines[n].needs; Number.isInteger(j) && lines[j]; j = lines[j].needs) if (lines[j].optional && !picks.has(j)) { picks.add(j); added.push(lines[j].label); }
+        note.textContent = added.length ? 'Also ticked ' + andList(added) + ': ' + name + ' needs ' + (added.length > 1 ? 'them.' : 'it.') : '';
+      } else {
+        // Untick everything that needs it, directly or through another part.
+        picks.delete(n);
+        const removed = [], gone = new Set([n]);
+        let more = true;
+        while (more) {
+          more = false;
+          lines.forEach((l, i) => { if (picks.has(i) && gone.has(l.needs)) { picks.delete(i); gone.add(i); removed.push(l.label); more = true; } });
+        }
+        note.textContent = removed.length ? 'Also unticked ' + andList(removed) + ': ' + (removed.length > 1 ? 'they need ' : 'it needs ') + name + '.' : '';
+      }
+      update();
+    }));
+    const list = h('fieldset', { class: 'pick-list' }, h('legend', { class: 'visually-hidden' }, 'Pick the parts to add'),
+      lines.map((l, n) => l.optional ? pickRow(e, l, { box: boxes[n] }) : pickRow(e, l, { tag: 'div', mark: '\u2713' })));
+    update();
+    return [
+      h('p', { class: 'muted' }, 'Tick the parts you want. The price is only the parts you tick.'),
+      list, note,
+      h('div', { class: 'pick-sum' }, h('span', { class: 'meta' }, 'Your pick'), total),
+      h('div', { class: 'actions' }, add, later, h('button', { class: 'btn ghost small', type: 'button', ...off, onclick: () => decideEstimate(item, 'not_now') }, 'Not now, keep on wishlist')),
+      err, laterNote,
+      h('p', { class: 'meta' }, e.donated ? 'Positive Tribes covers this one: adding it puts the parts you tick into the build, with nothing on your invoice.'
+        : 'Adding puts the parts you tick into the build, on the build schedule, with their total on the invoice for the phase they ship in, once you accept that phase.')];
   }
   // The estimate at a glance, in the card's top row. No pill means no estimate (many changes never need one).
   // A draft or a withdrawn estimate is Positive Tribes' alone, so clients never get those pills.
@@ -1795,9 +1917,11 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     return h('div', { class: 'given' }, line, list);
   }
 
-  function estimateBlock(item) {
+  // embedded: shown under a reply in a question's thread (the pick list beside its explanation). The client's controls
+  // stay; Positive Tribes' own (Re-estimate, Send, Withdraw, the form) live on the change card only.
+  function estimateBlock(item, { embedded = false } = {}) {
     if (item.kind !== 'change' || item.done) return null;
-    const e = item.estimate, ptNow = viewer().role === 'pt' && !state.preview;
+    const e = item.estimate, ptNow = viewer().role === 'pt' && !state.preview && !embedded;
     const nodes = [];
     // Needs a proposal: say so plainly, and link the proposal once it is sent and visible to this viewer.
     if (item.proposal_state && !(e && e.status !== 'withdrawn')) {
@@ -1808,28 +1932,37 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
           : 'This is a bigger piece of work, so it gets its own proposal with the scope, price and monthly plan, rather than an hours estimate. Nothing is added or charged until you agree to it.'),
         sent && item.proposal_doc && /^https:\/\//.test(item.proposal_doc.url) && h('p', {}, h('a', { href: item.proposal_doc.url, target: '_blank', rel: 'noopener noreferrer' }, 'Open the proposal: ' + item.proposal_doc.title)));
     }
-    const summary = () => h('p', { class: 'big' }, 'About ' + e.hours_label + ' · ' + (e.donated ? e.price_label + ' value, donated by Positive Tribes' : e.price_label));
-    const notes = () => [e.schedule_note && h('p', { class: 'muted' }, e.schedule_note), e.scope_note && h('p', { class: 'muted' }, e.scope_note), included()];
-    // What the hours buy, folded so the card stays short; everyone on the client's hub can open it.
-    const included = () => e.lines && e.lines.length > 0 && h('details', { class: 'est-included' },
+    // A pick list reads "Up to" until it is decided; approved, it is what was chosen ("2 of 4 parts").
+    const chosenPick = e && e.pick && typeof e.chosen_count === 'number';
+    const summary = () => h('p', { class: 'big' }, e && e.pick && !chosenPick
+      ? 'Up to ' + e.full_hours_label + ' · up to ' + (e.donated ? e.full_price_label + ' value, donated by Positive Tribes' : e.full_price_label)
+      : (chosenPick ? e.chosen_count + ' of ' + e.lines.length + ' parts · ' : 'About ') + e.hours_label + ' · ' + (e.donated ? e.price_label + ' value, donated by Positive Tribes' : e.price_label));
+    const notes = (list = true) => [e.schedule_note && h('p', { class: 'muted' }, e.schedule_note), e.scope_note && h('p', { class: 'muted' }, e.scope_note), list && included()];
+    // What the hours buy, folded so the card stays short; everyone on the client's hub can open it. A pick list is the
+    // choice itself, so it is never folded.
+    const included = () => e.pick ? pickReadList(e) : e.lines && e.lines.length > 0 && h('details', { class: 'est-included' },
       h('summary', {}, 'What’s included (' + e.lines.length + (e.lines.length === 1 ? ' part)' : ' parts)')),
       h('ul', { class: 'est-lines' }, e.lines.map(l => h('li', {}, h('span', {}, l.label), h('span', { class: 'h' }, l.hours_label)))));
     if (e && (e.status === 'offered' || ['approved_now', 'approved_later', 'not_now'].includes(e.status))) {
-      nodes.push(h('b', {}, 'Estimate for this change'), summary(), ...notes());
-      if (e.status === 'offered') {
-        // In "Preview as", the buttons show (switched off) for whoever really gets them; Positive Tribes never decides.
-        const shows = state.preview ? Boolean(state.preview.decides) : e.can_decide;
+      // In "Preview as", the buttons show (switched off) for whoever really gets them; Positive Tribes never decides.
+      const shows = e.status === 'offered' && (state.preview ? Boolean(state.preview.decides) : e.can_decide);
+      const off = state.preview ? { disabled: true, title: 'Preview only' } : {};
+      // The director's pick list replaces the read-only list and the summary: its running total is the summary.
+      const picking = shows && e.pick;
+      nodes.push(h('b', {}, 'Estimate for this change'), !picking && summary(), ...notes(!picking));
+      if (picking) nodes.push(...pickForm(item, e, off));
+      else if (e.status === 'offered') {
         if (shows) {
-          const off = state.preview ? { disabled: true, title: 'Preview only' } : {};
           nodes.push(h('div', { class: 'actions' },
             h('button', { class: 'btn small', type: 'button', ...off, onclick: () => decideEstimate(item, 'now') }, 'Yes, add it to the build · ' + (e.donated ? 'free' : e.price_label)),
             e.later_ok && h('button', { class: 'btn ghost small', type: 'button', ...off, onclick: () => decideEstimate(item, 'later') }, 'After launch · ' + e.credits_label),
             h('button', { class: 'btn ghost small', type: 'button', ...off, onclick: () => decideEstimate(item, 'not_now') }, 'Not now, keep on wishlist')));
           nodes.push(h('p', { class: 'meta' }, e.donated ? 'Positive Tribes covers this one: adding it puts it into the build, on the build schedule, with nothing on your invoice.' : 'Adding it puts it into the build, on the build schedule, with ' + e.price_label + ' on the invoice for the phase it ships in, once you accept that phase.' + (e.later_ok ? ' After launch uses ' + e.credits_label + ' from your care plan.' : '')));
           if (e.later_note) nodes.push(h('p', { class: 'meta' }, e.later_note));
-        } else nodes.push(h('p', { class: 'meta' }, ptNow ? 'Waiting for the client’s director to decide.' : 'Your director decides whether to add this.'));
+        } else nodes.push(h('p', { class: 'meta' }, viewer().role === 'pt' && !state.preview ? (e.pick ? 'Waiting for the client’s director to pick.' : 'Waiting for the client’s director to decide.') : e.pick ? 'Your director picks which parts to add.' : 'Your director decides whether to add this.'));
       } else {
-        const words = { approved_now: 'Added to the build · ' + (e.donated ? 'donated (' + e.price_label + ' value)' : e.price_label), approved_later: 'Planned for after launch · ' + e.credits_label, not_now: 'Not now: it stays on the wishlist' }[e.status];
+        const parts = chosenPick ? e.chosen_count + ' of ' + e.lines.length + ' parts · ' : '';
+        const words = { approved_now: 'Added to the build · ' + parts + (e.donated ? 'donated (' + e.price_label + ' value)' : e.price_label), approved_later: 'Planned for after launch · ' + parts + e.credits_label, not_now: 'Not now: it stays on the wishlist' }[e.status];
         nodes.push(h('p', {}, h('b', {}, words), e.decided_by ? ' · ' + e.decided_by : '', e.decided_at ? ', ' + shortDate(e.decided_at.slice(0, 10)) : ''));
       }
     }
@@ -1845,16 +1978,38 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         if (state.estimating === item.id) {
           const hours = h('input', { type: 'number', min: 0.5, max: 200, step: 0.5, value: e ? e.hours : '', 'aria-label': 'Hours' });
           // The breakdown, in the client's words. With any lines, the hours are their sum.
-          if (state.estLinesFor !== item.id) { state.estLinesFor = item.id; state.estLines = e ? e.lines.map(l => ({ label: l.label, hours: l.hours })) : []; }
+          // Pick lists: a line can be Optional (the director ticks it or not), Need one line above it, and carry a note.
+          if (state.estLinesFor !== item.id) { state.estLinesFor = item.id; state.estLines = e ? e.lines.map(l => ({ label: l.label, hours: l.hours, optional: Boolean(l.optional), needs: Number.isInteger(l.needs) ? l.needs : null, note: l.note || '' })) : []; }
           const rows = state.estLines;
           const sum = () => rows.reduce((n, l) => n + (Number(l.hours) || 0), 0);
           const totalNote = h('p', { class: 'meta' });
-          const sync = () => { hours.disabled = rows.length > 0; if (rows.length) hours.value = sum(); totalNote.textContent = rows.length ? 'Total from the lines: ' + sum() + ' hours' : 'Add lines to show the client what the hours include (optional).'; };
+          const sync = () => {
+            hours.disabled = rows.length > 0; if (rows.length) hours.value = sum();
+            totalNote.textContent = !rows.length ? 'Add lines to show the client what the hours include (optional).'
+              : rows.some(l => l.optional) ? 'Up to ' + sum() + ' hours if every part is picked. The client ticks the optional lines; the rest are always included.'
+              : 'Total from the lines: ' + sum() + ' hours';
+          };
+          // Removing a line moves the lines below it up, so their Needs follow; a line that needed the removed one needs nothing.
+          const removeLine = n => { rows.splice(n, 1); rows.forEach(r => { if (r.needs === n) r.needs = null; else if (r.needs > n) r.needs -= 1; }); render(); };
           const lineEditor = h('div', { class: 'stack' },
-            rows.map((l, n) => h('div', { class: 'line-row' },
-              h('input', { type: 'text', maxlength: 120, value: l.label, placeholder: 'What the client gets', 'aria-label': 'Line ' + (n + 1), oninput: ev => { l.label = ev.target.value; } }),
-              h('input', { type: 'number', min: 0.5, max: 200, step: 0.5, value: l.hours, 'aria-label': 'Hours for line ' + (n + 1), oninput: ev => { l.hours = ev.target.value; sync(); } }),
-              h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Remove line ' + (n + 1), onclick: () => { rows.splice(n, 1); render(); } }, 'Remove'))),
+            rows.map((l, n) => h('div', { class: 'line-edit' },
+              h('div', { class: 'line-row' },
+                h('input', { type: 'text', maxlength: 120, value: l.label, placeholder: 'What the client gets', 'aria-label': 'Line ' + (n + 1), oninput: ev => { l.label = ev.target.value; } }),
+                h('input', { type: 'number', min: 0.5, max: 200, step: 0.5, value: l.hours, 'aria-label': 'Hours for line ' + (n + 1), oninput: ev => { l.hours = ev.target.value; sync(); } }),
+                h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Remove line ' + (n + 1), onclick: () => removeLine(n) }, 'Remove')),
+              (() => {
+                // Toggling Optional shows or hides Needs and the note in place (a re-render would drop the notes typed above).
+                const needs = n > 0 && h('label', { hidden: !l.optional }, 'Needs ', h('select', { 'aria-label': 'Line ' + (n + 1) + ' needs', onchange: ev => { l.needs = ev.target.value === '' ? null : Number(ev.target.value); } },
+                  h('option', { value: '' }, 'Nothing else'),
+                  rows.slice(0, n).map((r, i) => h('option', { value: i, ...(l.needs === i ? { selected: true } : {}) }, 'Line ' + (i + 1) + (r.label ? ': ' + r.label.slice(0, 40) : '')))));
+                const note = h('input', { type: 'text', maxlength: 160, value: l.note, hidden: !l.optional, placeholder: 'One-line note the client sees (optional)', 'aria-label': 'Note for line ' + (n + 1), oninput: ev => { l.note = ev.target.value; } });
+                const toggle = ev => {
+                  l.optional = ev.target.checked; note.hidden = !l.optional;
+                  if (needs) { needs.hidden = !l.optional; if (!l.optional) { l.needs = null; needs.querySelector('select').value = ''; } }
+                  sync();
+                };
+                return h('div', { class: 'line-opts' }, h('label', {}, h('input', { type: 'checkbox', ...(l.optional ? { checked: true } : {}), onchange: toggle }), ' Optional'), needs, note);
+              })())),
             rows.length < 8 && h('div', { class: 'actions' }, h('button', { class: 'btn ghost small', type: 'button', onclick: () => { rows.push({ label: '', hours: '' }); render(); } }, 'Add a line')),
             totalNote);
           sync();
@@ -1869,6 +2024,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
               if (!label) return 'Line ' + (n + 1) + ' needs a description.';
               if (label.length > 120) return 'Line ' + (n + 1) + ' is ' + label.length + ' characters; shorten it to 120 or fewer.';
               if (!(Number(rows[n].hours) >= 0.5)) return 'Line ' + (n + 1) + ' needs hours (0.5 or more).';
+              if (rows[n].needs != null && !(rows[n].optional && rows[n].needs < n)) return 'Line ' + (n + 1) + ' can only need a line above it, and only when it is optional.';
+              if ((rows[n].note || '').length > 160) return 'Line ' + (n + 1) + '’s note is ' + rows[n].note.length + ' characters; shorten it to 160 or fewer.';
             }
             return '';
           };
@@ -1876,7 +2033,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
             h('button', { class: 'btn small', type: 'button', onclick: () => {
               const problem = check();
               if (problem) { formError.textContent = problem; formError.hidden = false; return; }
-              estimateAct(item, '', 'PUT', { hours: Number(hours.value), lines: rows.map(l => ({ label: l.label, hours: Number(l.hours) })), schedule_note: schedule.value, scope_note: scope.value, donated: gift.checked }, formError);
+              estimateAct(item, '', 'PUT', { hours: Number(hours.value), lines: rows.map(l => ({ label: l.label, hours: Number(l.hours), ...(l.optional ? { optional: true, note: l.note || '', needs: l.needs } : {}) })), schedule_note: schedule.value, scope_note: scope.value, donated: gift.checked }, formError);
             } }, 'Save estimate'),
             h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.estimating = null; state.estLinesFor = null; render(); } }, 'Cancel'))));
         } else if (e) {
@@ -2531,7 +2688,21 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
           live && r.editable && h('span', { class: 'reply-acts' },
             h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Edit ' + (r.mine ? 'your' : r.name + '’s') + ' reply from ' + days[n],
               onclick: () => { Object.assign(state, { editing: item.id, editMode: 'reply', replyEdit: r.id, conflict: null, confirmReply: null }); render(); const f = $('e-reply-edit'); if (f) f.focus(); } }, 'Edit'))),
-        editing && editing.id === r.id ? [editing.note, editing.field] : replyBody(r)))));
+        editing && editing.id === r.id ? [editing.note, editing.field] : [...replyBody(r), replyChange(r, !editing)]))));
+  }
+  // A change card Positive Tribes showed under a reply: its link, and on the card (not inside an editor) its estimate,
+  // with the pick list for whoever decides, so the explanation and the choice sit together.
+  function replyChange(r, live) {
+    const c = r.change_id && state.items.find(i => i.id === r.change_id && i.kind === 'change');
+    if (!c) return null;
+    const link = h('a', { href: '#/' + state.slug + '/backlog/' + c.id }, 'Change #' + (c.legacy_id || c.id) + ': ' + c.title);
+    return h('div', { class: 'reply-change' }, link, live && estimateBlock(c, { embedded: true }));
+  }
+  // The change cards a reply can show (Positive Tribes, in the reply editor): this client's open suggested changes.
+  function changeSelect(id, current) {
+    const changes = state.items.filter(i => i.kind === 'change' && (!i.done || i.id === current)).sort((a, b) => b.id - a.id);
+    return h('select', { id }, h('option', { value: '' }, 'No change card'),
+      changes.map(i => h('option', { value: i.id, ...(i.id === current ? { selected: true } : {}) }, '#' + (i.legacy_id || i.id) + ' ' + i.title.slice(0, 70) + (i.estimate && i.estimate.status === 'offered' ? ' (estimate sent)' : ''))));
   }
   // Saves an editor form. The form stays open until the server says yes, so nothing typed is lost; a refused save
   // (409: someone changed it meanwhile) shows the newer version beside what this person wrote.
@@ -2606,6 +2777,9 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const editedReply = editingReply && (item.replies || []).find(r => r.id === state.replyEdit);
     const replyEdit = editedReply && h('textarea', { maxlength: 2000, id: 'e-reply-edit', rows: 4, 'aria-label': 'Edit ' + (editedReply.mine ? 'your' : editedReply.name + '’s') + ' reply' }, editedReply.body);
     const done = h('input', { type: 'checkbox', id: 'e-done', ...(item.done && !answering ? { checked: true } : {}) });
+    // Positive Tribes can show a change card (its estimate and pick list) under a reply.
+    const linksChange = isQuestion && viewer().role === 'pt' && !state.preview && (answering || editingReply);
+    const changeSel = linksChange && changeSelect('e-change', editingReply && editedReply ? editedReply.change_id : null);
     // Positive Tribes' answer that also asks the client something: the question stays waiting on its owner.
     const asksBackable = isQuestion && viewer().role === 'pt' && !state.preview;
     const asksBack = h('input', { type: 'checkbox', id: 'e-asks-back', ...(item.asks_back && !(item.done && !answering) ? { checked: true } : {}), ...(item.done && !answering ? { disabled: true } : {}) });
@@ -2650,7 +2824,9 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       if (editingReply) {
         if (!replyEdit) { Object.assign(state, { editing: null, replyEdit: null }); return render(); }
         if (!replyEdit.value.trim()) return showError('Write the reply, or use Delete to remove it.');
-        return saveEditor(form, itemPath + '/replies/' + editedReply.id, patch({ body: replyEdit.value, was: editedReply.body }));
+        const edit = { body: replyEdit.value, was: editedReply.body };
+        if (changeSel && (changeSel.value ? Number(changeSel.value) : null) !== (editedReply.change_id ?? null)) edit.change_id = changeSel.value ? Number(changeSel.value) : null;
+        return saveEditor(form, itemPath + '/replies/' + editedReply.id, patch(edit));
       }
       if (answering) {
         if (!reply.value.trim()) { showError('Write your answer first.'); return reply.focus(); }
@@ -2658,6 +2834,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         if (owner.value !== item.owner) r.owner = owner.value;
         if (done.checked) r.done = true;
         if (asksBackable) r.asks_back = asksBack.checked && !done.checked;
+        if (changeSel && changeSel.value) r.change_id = Number(changeSel.value);
         return saveEditor(form, itemPath + '/replies', post(r));
       }
       // Title and details go only when changed here, so an answer from a page loaded earlier never undoes someone else's edit.
@@ -2701,6 +2878,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       answering && h('div', {}, h('label', { for: 'e-reply' }, hasReplies ? 'Add a reply' : 'Your answer'), reply,
         hasReplies && h('p', { class: 'meta', style: 'margin-top:4px' }, 'Added below the others, with your name. Nobody’s answer is replaced.')),
       attach,
+      changeSel && (!editingReply || replyEdit) && h('div', {}, h('label', { for: 'e-change' }, 'Show a change card under this reply'), changeSel,
+        h('p', { class: 'meta', style: 'margin-top:4px' }, 'Its estimate shows under your words, with the pick list for whoever decides.')),
       !editingReply && asks && h('div', {}, h('label', { for: 'e-owner' }, item.kind === 'problem' ? 'Where did it happen?' : 'Who can answer?'), owner, isQuestion && ownerList('e-owner-list')),
       !rewording && oneAnswer && h('div', {}, h('label', { for: 'e-answer' }, replies ? 'Our reply' : item.kind === 'problem' ? 'Fix' : 'Answer'), answer),
       !rewording && !editingReply && asksBackable && (answering || item.answer) && h('label', { for: 'e-asks-back', style: 'display:flex;gap:10px;align-items:center;font-weight:400' }, asksBack,

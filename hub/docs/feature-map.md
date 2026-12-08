@@ -61,6 +61,8 @@ client name heading (`/` focuses it).
 | Answer a question (reply thread) | on a question card | thread of replies (name, date, Positive Tribes tag; own replies have **Edit**, and **Delete reply** sits in the edit form); **Answer** or **Reply** opens answer mode with the cursor in "Add a reply" (or "Your answer"), then a folded "Add a screenshot or file", who answers, "This reply asks the client something back" (pt), "This answers it: close the question", **Post reply** (**Post answer** when it is the first). More options > **Edit question**. A stale save shows "Someone saved a change while you were editing" (or "Someone changed this reply while you were editing") beside the field. Fake thread: #952 | `replyThread`, `editor(item, mode)`, `saveEditor`, `src/replies.js`; `POST /api/c/<slug>/items/<id>/replies`, `PATCH|DELETE .../replies/<replyId>`; `PATCH /api/c/<slug>/items/<id>` with `was` |
 | Status of a change/problem | card status pill picker (pt only) | New / Planned / Built / Not doing | `PATCH ... {status}` |
 | Estimate a change | card **Estimate** button (pt); client sees **Yes, add it to the build** / **After launch** / **Not now** (director or named contact) | `src/estimates.js`; `PUT /api/admin/items/<id>/estimate`, `POST /api/c/<slug>/items/<id>/estimate/decide` |
+| Pick-list estimate | pt: in the estimate form, tick **Optional** on a line, pick **Needs** (a line above) and add a one-line note; client director: tick parts on the card (ticking one ticks what it needs; unticking unticks what needs it, each with a note), running total, **Add N to the build · $X** / **After launch** (when the pick fits 2 hours) / **Not now**; staff see the prices only; approved shows "N of M parts" and greys "Not chosen". Fake: #958 sent, #960 approved | `pickForm`, `pickReadList`, `estimateBlock` in `public/index.html`; `linesFrom`, `chosenFrom`, `decideEstimate` in `src/estimates.js`; decide body `{choice, version, lines: [indexes]}` |
+| Change card under a reply | pt: reply editor (Answer/Reply, or Edit on a reply) **Show a change card under this reply**; everyone sees the card's link and estimate under that reply, deciders get the pick list there. Fake: #959 | `replyChange`, `changeSelect` in `public/index.html`; `change_id` on `POST|PATCH .../replies` (`src/replies.js`) |
 | Screenshots and files | add form or Edit: "Attach files", paste/drop screenshots | `pendingShots()`; `/images`, `/files` routes |
 | Test problems (UAT link) | `#/<slug>/problems` | opens Test problems with the add form, on the project in testing | `route()` |
 | Phase sign-off / testing | home, project phase card while stage is `uat` | sign-off button (director) | `src/index.js` releases routes |
@@ -115,6 +117,11 @@ dana@example.org   #/demo/ideas
 sam@example.org    #/demo/home           !"Sample Food Bank"
 # The reply thread on 952: Positive Tribes' reply and Sam's own, never an email address
 sam@example.org    #/demo/backlog/952    "Which do your members read more" "Email first, text later" !"@example.org"
+# Pick-list estimate (958): the director ticks parts; staff see the prices only; the approved one (960) greys what was not chosen
+dana@example.org   #/demo/backlog/958    "Gym standings" "Add to the build" "Nothing ticked yet"
+sam@example.org    #/demo/backlog/958    "Big-screen view" "Your director picks which parts to add" !"Nothing ticked yet"
+dana@example.org   #/demo/backlog/959    "Tick the ones you want" "Change #958" "Gym standings"
+pt@example.org     #/demo/backlog/960    "2 of 3 parts" "Not chosen" "CSV download"
 robin@example.org  #/sample/home         "Pantry App" !"Demo Climbing" !"Scheduler"
 robin@example.org  #/sample/backlog      "volunteers" !"Which gyms go first"
 # Positive Tribes in a client workspace

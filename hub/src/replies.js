@@ -16,27 +16,41 @@ const iso = at => at ? String(at).replace(' ', 'T') + (String(at).endsWith('Z') 
 // wrote it, when, and what this viewer may do with it. Never an email.
 export async function repliesFor(db, clientId, user) {
   const { results } = await db.prepare(
-    `SELECT r.id, r.item_id, r.user_id, r.author_email, r.author_name, r.author_pt, r.body, r.created_at, r.edited_at, r.edited_by
+    `SELECT r.id, r.item_id, r.user_id, r.author_email, r.author_name, r.author_pt, r.body, r.created_at, r.edited_at, r.edited_by, c.id AS change_id
      FROM item_replies r JOIN items i ON i.id = r.item_id AND i.client_id = r.client_id
+     LEFT JOIN items c ON c.id = r.change_item_id AND c.client_id = r.client_id AND c.kind = 'change'
      WHERE r.client_id = ? ORDER BY r.item_id, r.id`
   ).bind(clientId).all();
   const map = new Map();
   for (const r of results) {
     const mine = isMine(r, user);
-    const reply = { id: r.id, name: r.author_name, pt: Boolean(r.author_pt), body: r.body, created_at: iso(r.created_at), edited_at: iso(r.edited_at), edited_by: r.edited_by || '', mine, editable: mine || user.role === 'pt' };
+    const reply = { id: r.id, name: r.author_name, pt: Boolean(r.author_pt), body: r.body, created_at: iso(r.created_at), edited_at: iso(r.edited_at), edited_by: r.edited_by || '', mine, editable: mine || user.role === 'pt', change_id: r.change_id ?? null };
     if (!map.has(r.item_id)) map.set(r.item_id, []);
     map.get(r.item_id).push(reply);
   }
   return map;
 }
 
+// A change card to show under a reply (migration 0053), so an explanation and the pick list it explains sit together.
+// Positive Tribes only; it must be a suggested change on this same client. null (or '') clears it; undefined leaves it.
+async function changeIdFrom(db, client, user, value) {
+  if (value === undefined) return undefined;
+  if (user.role !== 'pt') throw new InputError('Only Positive Tribes shows a change card under a reply.', 403);
+  if (value === null || value === '') return null;
+  const id = Number(value);
+  const change = Number.isSafeInteger(id) && id > 0
+    && await db.prepare("SELECT id FROM items WHERE id = ? AND client_id = ? AND kind = 'change'").bind(id, client.id).first();
+  if (!change) throw new InputError('That change card is not on this client\'s hub.', 404);
+  return change.id;
+}
+
 // The name a reply carries: the person's name, never their email.
 const authorName = (user, client) => String(user.name || '').trim() || (user.role === 'pt' ? 'Positive Tribes' : client.name);
 
 // One new reply row (used by the replies route and by the item PATCH, which turns an answer sent the old way into a reply).
-export const insertReply = (db, client, item, user, body) => db.prepare(
-  `INSERT INTO item_replies (client_id, item_id, user_id, author_email, author_name, author_pt, body) VALUES (?, ?, ?, ?, ?, ?, ?)`
-).bind(client.id, item.id, user.id ?? null, String(user.email || '').toLowerCase(), authorName(user, client), user.role === 'pt' ? 1 : 0, body);
+export const insertReply = (db, client, item, user, body, changeId = null) => db.prepare(
+  `INSERT INTO item_replies (client_id, item_id, user_id, author_email, author_name, author_pt, body, change_item_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+).bind(client.id, item.id, user.id ?? null, String(user.email || '').toLowerCase(), authorName(user, client), user.role === 'pt' ? 1 : 0, body, changeId ?? null);
 
 // items.answer follows the newest reply (empty when none is left); an answer that asks something back needs an answer.
 const syncAnswer = (db, clientId, itemId) => db.prepare(
@@ -61,6 +75,7 @@ export async function handleReplies({ db, user, client, item, replyId, method, i
       if (user.role !== 'pt') throw new InputError('Only Positive Tribes marks an answer as asking something back.', 403);
       if (typeof input.asks_back !== 'boolean') throw new InputError('Asks back must be true or false.');
     }
+    const changeId = await changeIdFrom(db, client, user, input.change_id);
     const count = await db.prepare('SELECT COUNT(*) AS n FROM item_replies WHERE client_id = ? AND item_id = ?').bind(client.id, item.id).first();
     if (count.n >= REPLIES_PER_ITEM) throw new InputError('This question has too many replies. Ask a new question instead.', 409);
     const owner = input.owner === undefined ? item.owner : text(input.owner, 60, { label: 'Who answers' });
@@ -69,7 +84,7 @@ export async function handleReplies({ db, user, client, item, replyId, method, i
     let asksBack = user.role === 'pt' ? (input.asks_back === undefined ? item.asks_back : Number(input.asks_back)) : 0;
     if (done) asksBack = 0;
     await db.batch([
-      insertReply(db, client, item, user, body),
+      insertReply(db, client, item, user, body, changeId),
       db.prepare('UPDATE items SET answer = ?, owner = ?, done = ?, asks_back = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND client_id = ?')
         .bind(body, owner, done, asksBack ? 1 : 0, item.id, client.id),
       // One event per save, as before: the reply is the news (closing with it doesn't add a second bell row).
@@ -88,9 +103,14 @@ export async function handleReplies({ db, user, client, item, replyId, method, i
 
   if (method === 'PATCH') {
     const body = text(input.body, REPLY_MAX, { required: true, label: 'Reply' });
+    const changeId = await changeIdFrom(db, client, user, input.change_id);
     // Someone else (Positive Tribes, or the author in another tab) changed it after this editor opened.
     if (input.was !== undefined && input.was !== reply.body) {
       return { status: 409, json: { error: 'This reply was changed while you were editing it. Your words are still in the box: keep what you want, then save again.', conflict: ['reply'] } };
+    }
+    // Showing (or no longer showing) a change card under the reply is not news: no event, and the words stay unedited.
+    if (changeId !== undefined && changeId !== (reply.change_item_id ?? null)) {
+      await db.prepare('UPDATE item_replies SET change_item_id = ? WHERE id = ? AND client_id = ?').bind(changeId, reply.id, client.id).run();
     }
     if (body === reply.body) return { status: 200 };
     await db.batch([

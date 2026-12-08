@@ -973,6 +973,8 @@ export default {
           db.prepare('DELETE FROM item_images WHERE item_id = ? AND client_id = ?').bind(item.id, client.id),
           db.prepare('DELETE FROM item_files WHERE item_id = ? AND client_id = ?').bind(item.id, client.id),
           db.prepare('DELETE FROM item_replies WHERE item_id = ? AND client_id = ?').bind(item.id, client.id),
+          // A reply elsewhere that showed this card under it keeps its words and just stops showing the card.
+          db.prepare('UPDATE item_replies SET change_item_id = NULL WHERE change_item_id = ? AND client_id = ?').bind(item.id, client.id),
           db.prepare('DELETE FROM items WHERE id = ? AND client_id = ?').bind(item.id, client.id),
           logEvent(db, client.id, item.id, 'deleted', item, '', user)
         ]);

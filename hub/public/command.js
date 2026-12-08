@@ -166,7 +166,7 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
     const e = data.estimates || { waiting: [], toHandle: [], taskFailed: [] };
     if (!e.waiting.length && !e.toHandle.length) return { toHandle: '', waiting: '', late: false };
     const wait = r => `<li><a href="${esc(r.url)}"><span class="who">${esc(r.client)}</span> <span class="what">${esc(r.title)}</span></a>
-      <span class="meta">${esc(r.hours_label)} · ${esc(r.price_label)}${r.donated ? ' donated' : ''} · ${r.days_waiting > 0 ? esc(r.days_waiting) + (r.days_waiting === 1 ? ' day' : ' days') + ' waiting' : 'sent today'}</span></li>`;
+      <span class="meta">${r.parts_label ? esc(r.parts_label) + ' · ' : ''}${r.pick ? 'up to ' : ''}${esc(r.hours_label)} · ${esc(r.price_label)}${r.donated ? ' donated' : ''} · ${r.days_waiting > 0 ? esc(r.days_waiting) + (r.days_waiting === 1 ? ' day' : ' days') + ' waiting' : 'sent today'}</span></li>`;
     // The client decides these, so each client folds to one line (count, hours, value, oldest); open it for the items.
     const money = c => '$' + (c / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
     const waitGroups = rows => Object.values(rows.reduce((g, r) => { (g[r.client_id] ||= []).push(r); return g; }, {}));
@@ -179,7 +179,7 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
         <ul class="reply-list">${rows.map(wait).join('')}</ul></details>`;
     };
     const handle = r => `<li><a href="${esc(r.url)}"><span class="who">${esc(r.client)}</span> <span class="what">${esc(r.title)}</span></a>
-      <span class="meta">${r.status === 'approved_now' ? 'Add now · ' + esc(r.price_label) + (r.donated ? ' donated, schedule only' : '') : 'After launch · ' + esc(r.credits_label)}${r.sf_error ? ' · <strong>Salesforce Task failed</strong>' : ''}</span></li>`;
+      <span class="meta">${r.parts_label ? esc(r.parts_label) + ' · ' : ''}${r.status === 'approved_now' ? 'Add now · ' + esc(r.price_label) + (r.donated ? ' donated, schedule only' : '') : 'After launch · ' + esc(r.credits_label)}${r.sf_error ? ' · <strong>Salesforce Task failed</strong>' : ''}</span></li>`;
     return {
       // Approved changes are ours to bill and schedule: Your move.
       toHandle: e.toHandle.length ? `<section class="panel needs-reply" aria-label="Approved changes"><p class="label"><strong>Approved changes to bill and schedule</strong> <span class="muted small">${e.toHandle.length}${e.taskFailed.length ? ' · ' + e.taskFailed.length + ' without a Salesforce Task' : ''}</span></p><ul class="reply-list">${e.toHandle.map(handle).join('')}</ul></section>` : '',

@@ -546,3 +546,191 @@ test('the Donated page lists every donation with client, project and item, for P
   assert.equal(rows.find(r => r.source === 'time').note, 'Matching-gift prompt');
   assert.ok(rows.every(r => r.title && r.client && r.at));
 });
+
+// ---- Pick lists: optional parts the director ticks (migration 0053) ----
+// UEP's fundraiser dashboard, as Eric priced it on 2026-12-07: standings first, three pieces that need it.
+const DASHBOARD = [
+  { label: 'Gym standings', hours: 3, optional: true, note: 'Gyms ranked by money raised' },
+  { label: 'Climbers checked in live', hours: 2, optional: true, needs: 0 },
+  { label: 'Lead-updated climb tally', hours: 3, optional: true, needs: 0 },
+  { label: 'Big-screen view', hours: 1, optional: true, needs: 0 }
+];
+const pickSetup = async (lines = DASHBOARD, extra = {}) => {
+  const s = setup();
+  const saved = await s.estimate(1, 1, { lines, ...extra });
+  assert.equal(saved.status, 201, JSON.stringify(saved.body));
+  assert.equal((await s.offer(1)).status, 200);
+  const pick = (who, choice, picked, version = 1) => s.call(who, 'c/uep/items/1/estimate/decide', 'POST', { choice, version, lines: picked });
+  return { ...s, pick };
+};
+
+test('pick list: optional lines, notes and needs are saved; needs must point at an earlier line, on an optional line', async () => {
+  const { call, estimate, row, PT } = setup();
+  const r = await estimate(1, 1, { lines: DASHBOARD });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(row(1).minutes, 540, 'the estimate\'s minutes are every line: the most it can come to');
+  const stored = JSON.parse(row(1).lines);
+  assert.deepEqual(stored[0], { label: 'Gym standings', minutes: 180, note: 'Gyms ranked by money raised', optional: true });
+  assert.equal(stored[1].needs, 0);
+  const view = r.body.estimate;
+  assert.equal(view.pick, true);
+  assert.deepEqual(view.lines.map(l => [l.label, l.optional, l.needs, l.price_label]),
+    [['Gym standings', true, null, '$150'], ['Climbers checked in live', true, 0, '$100'], ['Lead-updated climb tally', true, 0, '$150'], ['Big-screen view', true, 0, '$50']]);
+  // A plain breakdown is unchanged: no pick fields.
+  const plain = await call(PT, 'admin/items/2/estimate', 'PUT', { lines: [{ label: 'A', hours: 1 }] });
+  assert.equal(plain.body.estimate.pick, false);
+  assert.deepEqual(Object.keys(plain.body.estimate.lines[0]).sort(), ['hours', 'hours_label', 'label']);
+  for (const [bad, why] of [
+    [[{ label: 'A', hours: 1, optional: true, needs: 1 }, { label: 'B', hours: 1, optional: true }], 'a later line'],
+    [[{ label: 'A', hours: 1, optional: true, needs: 0 }], 'itself'],
+    [[{ label: 'A', hours: 1, optional: true }, { label: 'B', hours: 1, optional: true, needs: 5 }], 'a missing line'],
+    [[{ label: 'A', hours: 1, optional: true }, { label: 'B', hours: 1, optional: true, needs: -1 }], 'a negative index'],
+    [[{ label: 'A', hours: 1, optional: true }, { label: 'B', hours: 1, optional: true, needs: '0' }], 'a string'],
+    [[{ label: 'A', hours: 1, optional: true }, { label: 'B', hours: 1, optional: true, needs: 0.5 }], 'a fraction'],
+    [[{ label: 'A', hours: 1, optional: true }, { label: 'B', hours: 1, needs: 0 }], 'an always-included line needing one'],
+    [[{ label: 'A', hours: 1, optional: 'yes' }], 'optional not a boolean'],
+    [[{ label: 'A', hours: 1, optional: true, note: 'x'.repeat(161) }], 'a long note']
+  ]) assert.equal((await call(PT, 'admin/items/2/estimate', 'PUT', { lines: bad })).status, 400, why);
+});
+
+test('pick list: the client sees every part\'s price; only the director gets to pick, and the bell says it is a pick list', async () => {
+  const { call, events } = await pickSetup();
+  assert.equal(events('estimate_offered')[0].detail, 'Pick what you want: 4 optional parts · up to 9 hours · up to $450');
+  const molly = (await call('molly@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  const sam = (await call('sam@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  assert.equal(molly.can_decide, true);
+  assert.equal(sam.can_decide, false);
+  assert.deepEqual(sam.lines.map(l => l.price_label), ['$150', '$100', '$150', '$50'], 'everyone on the hub sees prices');
+  assert.equal(sam.later_ok, true, 'after launch depends on what is ticked, so the page checks the total');
+  assert.equal(sam.later_max_minutes, 120);
+  assert.equal(molly.rate_label, undefined);
+});
+
+test('pick list: the server works out the total from the ticked lines and ignores any total the page sends', async () => {
+  const { call, row, item, events } = await pickSetup();
+  const r = await call('molly@uep.org', 'c/uep/items/1/estimate/decide', 'POST', { choice: 'now', version: 1, lines: [0, 3], total: 1, price_cents: 1, minutes: 30 });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const e = row(1);
+  assert.equal(e.status, 'approved_now');
+  assert.equal(e.chosen_lines, '[0,3]');
+  assert.equal(e.chosen_minutes, 240);
+  assert.equal(e.chosen_price_cents, 20000);
+  assert.equal(e.minutes, 540, 'what was offered is kept');
+  assert.equal(e.price_cents, 45000);
+  assert.equal(item(1).phase, 'full');
+  assert.equal(events('estimate_decided')[0].detail, 'Added to the build · 4 hours · $200 · 2 of 4 parts: Gym standings, Big-screen view');
+  const view = r.body.items.find(i => i.id === 1).estimate;
+  assert.equal(view.price_label, '$200');
+  assert.equal(view.hours_label, '4 hours');
+  assert.equal(view.full_price_label, '$450');
+  assert.equal(view.chosen_count, 2);
+  assert.deepEqual(view.lines.map(l => l.chosen), [true, false, false, true]);
+  // The Today list shows what was approved, not what was offered.
+  const today = (await call('eric@positivetribes.org', 'admin/estimates')).body;
+  assert.equal(today.toHandle[0].price_label, '$200');
+  assert.equal(today.toHandle[0].parts_label, '2 of 4 parts');
+});
+
+test('pick list: a pick that leaves out a needed line, names no lines, or names a line that is not there is refused', async () => {
+  const { pick, row } = await pickSetup();
+  const refused = async (picked, status, pattern) => {
+    const r = await pick('molly@uep.org', 'now', picked);
+    assert.equal(r.status, status, JSON.stringify(picked));
+    if (pattern) assert.match(r.body.error, pattern);
+  };
+  await refused([1], 400, /"Climbers checked in live" needs "Gym standings"/);
+  await refused([2, 3], 400, /needs "Gym standings"/);
+  await refused([], 400, /Tick at least one part/);
+  await refused(undefined, 400, /Reload the page/);
+  await refused('0', 400);
+  await refused([0, 4], 409);
+  await refused([0, -1], 409);
+  await refused([0, 1.5], 409);
+  await refused(Array(9).fill(0), 400);
+  assert.equal(row(1).status, 'offered', 'nothing was decided');
+  assert.equal(row(1).chosen_minutes, null);
+  // Not now needs no pick.
+  assert.equal((await pick('molly@uep.org', 'not_now')).status, 200);
+  assert.equal(row(1).status, 'not_now');
+  assert.equal(row(1).chosen_lines, null);
+});
+
+test('pick list: lines that are not optional are always included, even if the page leaves them out', async () => {
+  const lines = [{ label: 'Setup', hours: 1 }, { label: 'Extra report', hours: 2, optional: true }];
+  const { pick, row, events } = await pickSetup(lines);
+  assert.equal((await pick('molly@uep.org', 'now', [])).status, 200, 'the included line is enough to add');
+  assert.equal(row(1).chosen_lines, '[0]');
+  assert.equal(row(1).chosen_price_cents, 5000);
+  assert.match(events('estimate_decided')[0].detail, /1 of 2 parts: Setup/);
+});
+
+test('pick list: after launch is checked against what was ticked, not the whole list', async () => {
+  const { pick, row } = await pickSetup();
+  const big = await pick('molly@uep.org', 'later', [0, 1]);
+  assert.equal(big.status, 409, 'standings plus check-ins is 5 hours, over one care request');
+  assert.match(big.body.error, /larger than one care-plan request/);
+  assert.equal(row(1).status, 'offered');
+  // A smaller pick list: 1 hour plus an optional 1 hour.
+  const small = await pickSetup([{ label: 'Big-screen view', hours: 1, optional: true }, { label: 'Dark theme', hours: 1, optional: true, needs: 0 }]);
+  const r = await small.pick('molly@uep.org', 'later', [0, 1]);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(small.row(1).status, 'approved_later');
+  assert.equal(small.row(1).chosen_minutes, 120);
+  assert.equal(small.events('estimate_decided')[0].detail, 'After launch · 2 hours · 4 credits · 2 of 2 parts: Big-screen view, Dark theme');
+});
+
+test('pick list: staff, Positive Tribes and another client cannot pick; a second pick and a pick on a re-estimate are refused', async () => {
+  const { call, pick, estimate, offer, row, PT } = await pickSetup();
+  assert.equal((await pick('sam@uep.org', 'now', [0])).status, 403);
+  assert.equal((await pick(PT, 'now', [0])).status, 403);
+  assert.equal((await call('dana@safe.org', 'c/uep/items/1/estimate/decide', 'POST', { choice: 'now', version: 1, lines: [0] })).status, 404);
+  // Re-estimating (lines reordered) invalidates a pick made against the old version.
+  assert.equal((await estimate(1, 1, { lines: DASHBOARD.map(l => ({ ...l, needs: undefined })).reverse() })).status, 200);
+  await offer(1);
+  assert.equal(row(1).version, 2);
+  assert.equal((await pick('molly@uep.org', 'now', [0, 3], 1)).status, 409, 'the old version is refused');
+  assert.equal((await pick('molly@uep.org', 'now', [1], 2)).status, 200, 'line 1 is now the 3-hour climb tally');
+  assert.equal(row(1).chosen_lines, '[1]');
+  assert.equal(row(1).chosen_price_cents, 15000);
+  assert.equal((await pick('molly@uep.org', 'now', [1, 2], 2)).status, 409, 'decided once');
+  assert.equal(row(1).chosen_lines, '[1]');
+});
+
+test('pick list: re-estimating after Not now clears any old pick', async () => {
+  const { pick, estimate, row } = await pickSetup();
+  await pick('molly@uep.org', 'not_now');
+  assert.equal(row(1).status, 'not_now');
+  await estimate(1, 2, { lines: DASHBOARD });
+  assert.equal(row(1).status, 'draft');
+  assert.equal(row(1).chosen_lines, null);
+  assert.equal(row(1).chosen_minutes, null);
+});
+
+test('pick list: a donated pick counts only what was chosen toward the donated total and the Donated page', async () => {
+  const { pick, call, env } = await pickSetup(DASHBOARD, { donated: true });
+  assert.equal((await pick('molly@uep.org', 'now', [0, 1])).status, 200);
+  const totals = await donatedTotals(env.DB);
+  assert.equal(totals[0].minutes, 300);
+  assert.equal(totals[0].value_cents, 25000);
+  const rows = (await call('eric@positivetribes.org', 'admin/donated')).body.rows;
+  assert.equal(rows[0].value_label, '$250');
+  const card = (await call('sam@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  assert.equal(card.price_cents, 25000, 'the client page totals donated changes from the chosen price');
+});
+
+test('pick list: the Salesforce Task names the chosen parts and the chosen total', async t => {
+  const s = await pickSetup();
+  sfEnv(s.env);
+  const calls = withSalesforce(t, u => u.includes('/oauth2/token') ? ok({ access_token: 'x', instance_url: 'https://sf.example' }) : ok({ id: '00TPr0000181mxGMAQ' }));
+  assert.equal((await s.pick('molly@uep.org', 'now', [0, 2])).status, 200);
+  const task = JSON.parse(calls.find(c => c.url.endsWith('/sobjects/Task')).body);
+  assert.match(task.Subject, /Change approved: Leads add a climber \(2 of 4 parts, 6 hours, \$300, add now\)/);
+  assert.match(task.Description, /Parts chosen \(2 of 4\):\n- Gym standings \(3 hours, \$150\)\n- Lead-updated climb tally \(3 hours, \$150\)/);
+  assert.match(task.Description, /Not chosen: Climbers checked in live, Big-screen view/);
+});
+
+test('pick list: needing a line that is always included is dropped, since it is always there', async () => {
+  const { estimate, row } = setup();
+  assert.equal((await estimate(1, 1, { lines: [{ label: 'Setup', hours: 1 }, { label: 'Photo', hours: 1, optional: true, needs: 0 }] })).status, 201);
+  assert.equal(JSON.parse(row(1).lines)[1].needs, undefined);
+});

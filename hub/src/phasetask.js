@@ -12,7 +12,7 @@
 import { clip } from './triage.js';
 import { salesforceToken, sf } from './salesforce.js';
 import { windowEnd } from './dates.js';
-import { hoursLabel, moneyLabel } from './estimates.js';
+import { hoursLabel, moneyLabel, parseLines, isPickList } from './estimates.js';
 
 const sfReady = env => Boolean(env.SF_DOMAIN && env.SF_CLIENT_ID && env.SF_CLIENT_SECRET);
 const oppId = id => /^006[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/.test(id || '') ? id : '';
@@ -23,18 +23,26 @@ const addDaysIso = (n, from = Date.now()) => new Date(from + n * 864e5).toISOStr
 // invoice can show them at no charge.
 export async function changesFor(db, release) {
   const { results } = await db.prepare(
-    `SELECT i.id, i.title, e.minutes, e.price_cents, e.donated FROM items i
+    `SELECT i.id, i.title, COALESCE(e.chosen_minutes, e.minutes) AS minutes, COALESCE(e.chosen_price_cents, e.price_cents) AS price_cents, e.donated,
+            e.lines, e.chosen_lines FROM items i
      JOIN change_estimates e ON e.item_id = i.id AND e.client_id = i.client_id
      WHERE i.client_id = ? AND i.release_id = ? AND e.status = 'approved_now' ORDER BY i.id`
   ).bind(release.client_id, release.id).all();
-  const billable = results.filter(r => !r.donated), donated = results.filter(r => r.donated);
+  // A pick list is billed for the parts the director ticked (the chosen_* columns); name them on the invoice line.
+  const rows = results.map(({ lines: raw, chosen_lines, ...r }) => {
+    const lines = parseLines(raw);
+    let chosen = null;
+    try { chosen = isPickList(lines) ? JSON.parse(chosen_lines || 'null') : null; } catch { chosen = null; }
+    return Array.isArray(chosen) ? { ...r, parts: chosen.map(n => lines[n] && lines[n].label).filter(Boolean) } : r;
+  });
+  const billable = rows.filter(r => !r.donated), donated = rows.filter(r => r.donated);
   return { billable, donated, totalCents: billable.reduce((t, r) => t + r.price_cents, 0) };
 }
 
 export function taskFor(release, reason, changes, today) {
   const label = release.name || 'Phase ' + release.number;
   const project = release.project_name ? release.project_name + ' ' : '';
-  const line = r => `- #${r.id} ${r.title} (${hoursLabel(r.minutes)}, ${moneyLabel(r.price_cents)}${r.donated ? ' value, donated' : ''})`;
+  const line = r => `- #${r.id} ${r.title} (${hoursLabel(r.minutes)}, ${moneyLabel(r.price_cents)}${r.donated ? ' value, donated' : ''})${r.parts ? ': ' + r.parts.join(', ') : ''}`;
   const signed = reason === 'signed_off';
   const amount = Number.isInteger(release.invoice_cents) ? release.invoice_cents : null;
   const nothingDue = amount === 0 && !changes.billable.length;

@@ -182,3 +182,15 @@ test('the amount must be a sensible number of cents', () => {
   assert.throws(() => sqlite.exec('UPDATE releases SET invoice_cents = -1 WHERE id = 1'), /CHECK/);
   sqlite.exec('UPDATE releases SET invoice_cents = NULL WHERE id = 1');
 });
+
+test('a pick-list change is invoiced for the parts the director chose, and names them', async t => {
+  const { sqlite, call } = setup();
+  sqlite.exec(`UPDATE change_estimates SET lines = '[{"label":"Gym standings","minutes":180,"optional":true},{"label":"Big-screen view","minutes":60,"optional":true,"needs":0},{"label":"Live check-ins","minutes":240,"optional":true,"needs":0}]',
+    chosen_lines = '[0,1]', chosen_minutes = 240, chosen_price_cents = 20000 WHERE item_id = 1`);
+  const calls = withSalesforce(t, salesforce);
+  assert.equal((await call('molly@uep.org', 'c/uep/releases/1/signoff', 'POST', {})).status, 200);
+  const [task] = tasks(calls);
+  assert.match(task.Subject, /\+ \$200 in changes$/, 'the chosen $200, not the $400 offered');
+  assert.match(task.Description, /#1 Calendar view \(4 hours, \$200\): Gym standings, Big-screen view/);
+  assert.doesNotMatch(task.Description, /Live check-ins/);
+});
