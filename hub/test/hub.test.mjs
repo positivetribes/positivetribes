@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import worker, { windowEnd } from '../src/index.js';
 import { database } from './helpers.mjs';
+import { localDay } from '../src/admin.js';
 
 function setup() {
   const { sqlite, db } = database();
@@ -201,7 +202,8 @@ test('phases: 30-day testing window, sign-off starts the next phase', async () =
   assert.equal(r.releases[0].stage, 'signed_off');
   assert.equal(r.releases[0].signed_off_by, 'Molly');
   assert.equal(r.releases[1].stage, 'uat');
-  assert.equal(r.releases[1].uat_started, new Date().toISOString().slice(0, 10));
+  // Today in Denver, as the sign-off writes it (after 5 pm there, UTC is already tomorrow).
+  assert.equal(r.releases[1].uat_started, localDay(Date.now()));
   assert.equal((await call('molly@uep.org', '/api/c/uep/releases/1/signoff', 'POST', {})).status, 400);
   const last = sqlite.prepare('SELECT action, item_title, detail FROM events ORDER BY id DESC LIMIT 1').get();
   assert.deepEqual({ ...last }, { action: 'signed_off', item_title: 'Phase 1', detail: 'Phase 2 starts testing' });
