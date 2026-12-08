@@ -37,6 +37,29 @@ INSERT INTO item_replies (client_id, item_id, user_id, author_email, author_name
   (901, 952, (SELECT id FROM users WHERE email = 'pt@example.org'), 'pt@example.org', 'Pat Tribe', 1, 'Email works today. Text needs a paid sender, so we could add it in Phase 3. Which do your members read more?', datetime('now', '-2 days')),
   (901, 952, (SELECT id FROM users WHERE email = 'sam@example.org'), 'sam@example.org', 'Sam Staff', 0, 'Email first, text later.', datetime('now', '-1 days'));
 
+-- Pick-list estimates (migration 0053): one sent for the director to pick from, one approved with two of three parts,
+-- and a question whose Positive Tribes reply shows the sent one under it.
+INSERT INTO items (id, client_id, project_id, kind, title, details, owner, answer, tier, phase, position, done, due_date, added_by) VALUES
+  (958, 901, 911, 'change', 'Fundraiser screen for the climb-a-thon', 'Show how the gyms are doing during the event.', '', '', 'nice', 'review', 3, 0, '', 'Dana Director'),
+  (959, 901, 911, 'question', 'What should the fundraiser screen show?', '', 'Dana', 'Here are the pieces, priced one by one. Tick the ones you want on the card below.', 'nice', 'full', 3, 0, '', 'Dana Director'),
+  (960, 901, 911, 'change', 'Member check-in report', 'A report of who checked in each week.', '', '', 'nice', 'full', 4, 0, '', 'Dana Director');
+INSERT INTO change_estimates (item_id, client_id, minutes, rate_cents, price_cents, credits, status, version, offered_at, lines, created_by) VALUES
+  (958, 901, 540, 5000, 45000, 18, 'offered', 1, datetime('now', '-1 days'),
+   '[{"label":"Gym standings","minutes":180,"note":"Gyms ranked by money raised, updated as gifts come in","optional":true},{"label":"Climbers checked in live","minutes":120,"optional":true,"needs":0},{"label":"Climb tally updated by route leads","minutes":180,"optional":true,"needs":0},{"label":"Big-screen view for the gym TV","minutes":60,"optional":true,"needs":0}]',
+   'Pat Tribe');
+INSERT INTO change_estimates (item_id, client_id, minutes, rate_cents, price_cents, credits, status, version, offered_at, decided_at, decided_by_user_id, decided_version, decided_token, lines, chosen_lines, chosen_minutes, chosen_price_cents, created_by) VALUES
+  (960, 901, 240, 5000, 20000, 8, 'approved_now', 1, datetime('now', '-6 days'), datetime('now', '-4 days'), (SELECT id FROM users WHERE email = 'dana@example.org'), 1, 'seed',
+   '[{"label":"Report page","minutes":60},{"label":"Weekly email to the director","minutes":120,"optional":true},{"label":"CSV download","minutes":60,"optional":true}]',
+   '[0,2]', 120, 10000, 'Pat Tribe');
+UPDATE items SET status = 'planned' WHERE id = 960 AND client_id = 901;
+-- A small pick list that fits one care-plan request (2 hours), so "After launch" shows; the care plan is still in setup.
+INSERT INTO care_plans (client_id, tier, monthly_credits, status) VALUES (901, 'care', 6, 'setup');
+INSERT INTO change_estimates (item_id, client_id, minutes, rate_cents, price_cents, credits, status, version, offered_at, lines, created_by) VALUES
+  (954, 901, 90, 5000, 7500, 3, 'offered', 1, datetime('now', '-2 days'),
+   '[{"label":"Dark theme for the kiosk","minutes":60,"optional":true},{"label":"Switch on by itself after sunset","minutes":30,"optional":true,"needs":0}]', 'Pat Tribe');
+INSERT INTO item_replies (client_id, item_id, user_id, author_email, author_name, author_pt, body, created_at, change_item_id) VALUES
+  (901, 959, (SELECT id FROM users WHERE email = 'pt@example.org'), 'pt@example.org', 'Pat Tribe', 1, 'Here are the pieces, priced one by one. Tick the ones you want on the card below.', datetime('now', '-1 days'), 958);
+
 INSERT INTO documents (client_id, project_id, kind, title, url, note, status, visible, position) VALUES
   (901, 911, 'proposal', 'Scheduler proposal', 'https://example.org/proposal.pdf', 'Fake document for local checks.', 'signed', 1, 0),
   (901, 911, 'test_script', 'Phase 2 test script', 'https://example.org/test-script.pdf', '', 'sent', 1, 1),

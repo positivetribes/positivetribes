@@ -36,18 +36,60 @@ export function minutesFromHours(value) {
 }
 
 // What an estimate includes, as the client reads it: up to 8 lines of a short label and whole or half hours.
+// Pick lists (migration 0053): a line may be optional (the director ticks it or not), may carry a one-line note the
+// client reads, and an optional line may need one earlier line (ticking it ticks that one too). Lines that are not
+// optional are always included. A line can only need an earlier one, so there can never be a loop.
 export const MAX_LINES = 8;
 export function linesFrom(value, text) {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new InputError('The breakdown must be a list.');
   if (value.length > MAX_LINES) throw new InputError(`Use at most ${MAX_LINES} lines.`);
-  return value.map((line, n) => {
+  const lines = value.map((line, n) => {
     if (!line || typeof line !== 'object') throw new InputError('Each line needs a description and hours.');
     const label = text(line.label, 120, { required: true, label: `Line ${n + 1}` });
-    return { label, minutes: minutesFromHours(line.hours) };
+    const out = { label, minutes: minutesFromHours(line.hours) };
+    const note = text(line.note, 160, { label: `Line ${n + 1}'s note` });
+    if (note) out.note = note;
+    if (line.optional !== undefined && line.optional !== null && typeof line.optional !== 'boolean') throw new InputError(`Line ${n + 1}: optional must be true or false.`);
+    if (line.optional) out.optional = true;
+    if (line.needs !== undefined && line.needs !== null && line.needs !== '') {
+      const needs = line.needs;
+      if (!Number.isSafeInteger(needs) || needs < 0 || needs >= value.length) throw new InputError(`Line ${n + 1} needs a line that is not in this estimate.`);
+      if (needs >= n) throw new InputError(`Line ${n + 1} can only need a line above it.`);
+      if (!out.optional) throw new InputError(`Line ${n + 1} is always included, so it can't need another line. Make it optional, or clear Needs.`);
+      out.needs = needs;
+    }
+    return out;
   });
+  // Needing a line that is always included says nothing (it is always there), so it is dropped rather than shown.
+  for (const l of lines) if (Number.isSafeInteger(l.needs) && !lines[l.needs].optional) delete l.needs;
+  return lines;
 }
-const parseLines = raw => { try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+export const parseLines = raw => { try { const v = JSON.parse(raw || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+export const isPickList = lines => lines.some(l => l && l.optional);
+
+// The parts a director picked, checked against the estimate as it is now: whole numbers naming lines, every line a
+// picked one needs is picked too, and lines that are always included are added. Returns the sorted indexes and their
+// minutes; the price is worked out from these by the caller, never taken from the page.
+export function chosenFrom(lines, picked) {
+  if (!Array.isArray(picked) || picked.length > MAX_LINES) throw new InputError('Reload the page: the parts you picked did not arrive.');
+  const set = new Set();
+  for (const n of picked) {
+    if (!Number.isSafeInteger(n) || n < 0 || n >= lines.length) throw new InputError('Reload the page: the estimate may have changed.', 409);
+    set.add(n);
+  }
+  lines.forEach((l, n) => { if (!l.optional) set.add(n); });
+  if (!set.size) throw new InputError('Tick at least one part to add, or choose Not now.');
+  for (const n of set) {
+    const need = lines[n].needs;
+    if (Number.isSafeInteger(need) && !set.has(need)) throw new InputError(`"${lines[n].label}" needs "${lines[need].label}". Tick both, or leave both out.`);
+  }
+  const chosen = [...set].sort((a, b) => a - b);
+  return { chosen, minutes: chosen.reduce((t, n) => t + lines[n].minutes, 0) };
+}
+// "3 of 4 parts: A, B, C" for events, Tasks and the invoice.
+export const partsLabel = (lines, chosen) => `${chosen.length} of ${lines.length} part${lines.length === 1 ? '' : 's'}: ${chosen.map(n => lines[n].label).join(', ')}`;
+const chosenOf = raw => { try { const v = JSON.parse(raw || 'null'); return Array.isArray(v) ? v : null; } catch { return null; } };
 
 // Only the director, or the one named contact on the care plan, may decide. Positive Tribes never decides for them.
 export const canDecideEstimate = (user, plan) =>
@@ -62,17 +104,33 @@ export function estimateView(row, user, plan) {
   const offered = row.status === 'offered';
   const planned = Boolean(plan) && plan.status !== 'ended';
   const donated = Boolean(row.donated);
+  const lines = parseLines(row.lines), pick = isPickList(lines);
+  // An approved pick list reads as what was chosen: hours, price and credits are the ticked parts, and each line says
+  // whether it was chosen. full_* keep what was offered (every line).
+  const chosen = pick && row.chosen_minutes != null ? chosenOf(row.chosen_lines) : null;
+  const minutes = chosen ? row.chosen_minutes : row.minutes, cents = chosen ? row.chosen_price_cents : row.price_cents;
   return {
-    status: row.status, version: row.version, donated,
-    hours: row.minutes / 60, hours_label: hoursLabel(row.minutes),
-    price_cents: row.price_cents, price_label: moneyLabel(row.price_cents),
-    credits: row.credits, credits_label: creditsLabel(row.credits),
+    status: row.status, version: row.version, donated, pick,
+    hours: minutes / 60, hours_label: hoursLabel(minutes),
+    price_cents: cents, price_label: moneyLabel(cents),
+    credits: creditsOf(minutes), credits_label: creditsLabel(creditsOf(minutes)),
+    full_hours_label: hoursLabel(row.minutes), full_price_label: moneyLabel(row.price_cents),
     schedule_note: row.schedule_note, scope_note: row.scope_note,
-    lines: parseLines(row.lines).map(l => ({ label: l.label, hours: l.minutes / 60, hours_label: hoursLabel(l.minutes) })),
+    lines: lines.map((l, n) => ({
+      label: l.label, hours: l.minutes / 60, hours_label: hoursLabel(l.minutes),
+      ...pick ? {
+        note: l.note || '', optional: Boolean(l.optional), needs: Number.isSafeInteger(l.needs) ? l.needs : null,
+        minutes: l.minutes, price_cents: priceCentsOf(l.minutes, row.rate_cents), price_label: moneyLabel(priceCentsOf(l.minutes, row.rate_cents)),
+        ...chosen ? { chosen: chosen.includes(n) } : {}
+      } : {}
+    })),
+    ...chosen ? { chosen_count: chosen.length } : {},
     // "After launch" only for a client with a care plan, and only up to the largest care size.
     // A donated change costs nothing, so there is nothing to put off to the care plan.
-    later_ok: offered && planned && !donated && row.minutes <= LATER_MAX_MINUTES,
-    later_note: offered && planned && !donated && row.minutes > LATER_MAX_MINUTES ? 'Larger than one care-plan request, so better added now.' : '',
+    // On a pick list it depends on what is ticked, so the page checks the running total against later_max_minutes.
+    later_ok: offered && planned && !donated && (pick || row.minutes <= LATER_MAX_MINUTES),
+    later_max_minutes: LATER_MAX_MINUTES,
+    later_note: offered && planned && !donated && !pick && row.minutes > LATER_MAX_MINUTES ? 'Larger than one care-plan request, so better added now.' : '',
     can_decide: offered && canDecideEstimate(user, plan),
     offered_at: row.offered_at, decided_at: row.decided_at, decided_by: row.decided_by || '',
     ...pt ? { rate_label: moneyLabel(row.rate_cents) + '/h', handled_at: row.handled_at, sf_task_id: row.sf_task_id, sf_error: row.sf_error } : {}
@@ -115,7 +173,7 @@ export async function donatedTimeFor(db, clientId, user) {
 export async function donatedTotals(db, since = '0000-01-01') {
   const { results } = await db.prepare(
     `SELECT c.id AS client_id, c.slug, c.name AS client, SUM(t.minutes) AS minutes, SUM(t.value_cents) AS value_cents
-     FROM (SELECT client_id, minutes, price_cents AS value_cents, decided_at AS at FROM change_estimates WHERE donated = 1 AND status = 'approved_now'
+     FROM (SELECT client_id, COALESCE(chosen_minutes, minutes) AS minutes, COALESCE(chosen_price_cents, price_cents) AS value_cents, decided_at AS at FROM change_estimates WHERE donated = 1 AND status = 'approved_now'
            UNION ALL SELECT client_id, minutes, value_cents, created_at AS at FROM donated_time) t
      JOIN clients c ON c.id = t.client_id
      WHERE t.at >= ? GROUP BY c.id ORDER BY value_cents DESC`
@@ -129,7 +187,7 @@ export async function donatedRows(db) {
   const { results } = await db.prepare(
     `SELECT t.source, t.minutes, t.value_cents, t.at, t.note, i.id AS item_id, i.title, i.kind,
             c.slug, c.name AS client, p.name AS project
-     FROM (SELECT 'change' AS source, client_id, item_id, minutes, price_cents AS value_cents, decided_at AS at, '' AS note
+     FROM (SELECT 'change' AS source, client_id, item_id, COALESCE(chosen_minutes, minutes) AS minutes, COALESCE(chosen_price_cents, price_cents) AS value_cents, decided_at AS at, '' AS note
              FROM change_estimates WHERE donated = 1 AND status = 'approved_now'
            UNION ALL SELECT 'time', client_id, item_id, minutes, value_cents, created_at, note FROM donated_time) t
      JOIN clients c ON c.id = t.client_id
@@ -167,11 +225,16 @@ export async function pushEstimateTask(env, db, url, itemId) {
     const what = oppId(row.salesforce_opportunity_id) || acctId(row.salesforce_account_id);
     if (!what) throw new Error('no Opportunity or Account is linked to this client in the hub');
     const now = row.status === 'approved_now', donated = Boolean(row.donated);
-    const terms = donated ? `donated, ${moneyLabel(row.price_cents)} value` : now ? moneyLabel(row.price_cents) + ', add now' : creditsLabel(row.credits) + ', after launch';
+    // A pick list bills what was ticked: the chosen minutes and price, and the Task lists the parts.
+    const lines = parseLines(row.lines), chosen = isPickList(lines) && row.chosen_minutes != null ? chosenOf(row.chosen_lines) : null;
+    const minutes = chosen ? row.chosen_minutes : row.minutes, cents = chosen ? row.chosen_price_cents : row.price_cents;
+    const terms = donated ? `donated, ${moneyLabel(cents)} value` : now ? moneyLabel(cents) + ', add now' : creditsLabel(creditsOf(minutes)) + ', after launch';
+    const parts = chosen ? `\nParts chosen (${chosen.length} of ${lines.length}):\n${chosen.map(n => `- ${lines[n].label} (${hoursLabel(lines[n].minutes)}, ${moneyLabel(priceCentsOf(lines[n].minutes, row.rate_cents))})`).join('\n')}`
+      + (chosen.length < lines.length ? `\nNot chosen: ${lines.filter((_, n) => !chosen.includes(n)).map(l => l.label).join(', ')}` : '') : '';
     const task = {
-      Subject: clip(`Change approved: ${row.title} (${hoursLabel(row.minutes)}, ${terms})`, 250),
+      Subject: clip(`Change approved: ${row.title} (${chosen ? `${chosen.length} of ${lines.length} parts, ` : ''}${hoursLabel(minutes)}, ${terms})`, 250),
       ActivityDate: addDaysIso(7), WhatId: what, Status: 'Not Started',
-      Description: `${row.decided_by || 'The client'} approved this change in the Tribe Hub.\n${donated ? 'Donated by Positive Tribes: schedule it in the build, no invoice.' : now ? 'Schedule it in the build. Invoice it when the phase it ships in is accepted.' : 'Add it to the care queue once the tool is live.'}`
+      Description: clip(`${row.decided_by || 'The client'} approved this change in the Tribe Hub.\n${donated ? 'Donated by Positive Tribes: schedule it in the build, no invoice.' : now ? 'Schedule it in the build. Invoice it when the phase it ships in is accepted.' : 'Add it to the care queue once the tool is live.'}${parts}`, 2000)
     };
     if (env.SF_TASK_OWNER_ID) task.OwnerId = env.SF_TASK_OWNER_ID;
     const { id } = await sf(await salesforceToken(env), 'POST', '/sobjects/Task', task);
@@ -196,22 +259,29 @@ export async function decideEstimate({ db, env, url, client, user, item, input }
   if (!est || est.status === 'draft' || est.status === 'withdrawn') throw new InputError('There is no estimate to decide on this item.', 404);
   if (est.status !== 'offered') throw new InputError('This estimate has already been decided.', 409);
   if (est.version !== input.version) throw new InputError('The estimate changed. Reload the page to see the new one.', 409);
+  // A pick list: the director's ticks, checked against the lines as they are now. The total comes from those lines at
+  // the rate the estimate was sent with; anything the page says the total is, is ignored.
+  const lines = parseLines(est.lines), pick = isPickList(lines) && choice !== 'not_now' ? chosenFrom(lines, input.lines) : null;
+  // The chosen price is the sum of the per-line prices the director saw, so the button and the bill always agree.
+  const minutes = pick ? pick.minutes : est.minutes, cents = pick ? pick.chosen.reduce((t, n) => t + priceCentsOf(lines[n].minutes, est.rate_cents), 0) : est.price_cents;
   if (choice === 'later') {
     if (est.donated) throw new InputError('This change is donated, so there is nothing to put off. Add it to the build or choose Not now.', 409);
     if (!plan || plan.status === 'ended') throw new InputError('After launch needs a care plan.', 409);
-    if (est.minutes > LATER_MAX_MINUTES) throw new InputError('This is larger than one care-plan request. Add it to the build instead.', 409);
+    if (minutes > LATER_MAX_MINUTES) throw new InputError(pick ? 'What you picked is larger than one care-plan request (2 hours). Add it to the build, or pick less for after launch.' : 'This is larger than one care-plan request. Add it to the build instead.', 409);
   }
   const status = CHOICES[choice];
   const phase = choice === 'now' ? 'full' : choice === 'later' ? 'later' : item.phase;
   const tier = choice === 'not_now' && item.tier === 'must' ? 'idea' : item.tier;
   const token = crypto.randomUUID();
-  const detail = choice === 'now' ? `Added to the build · ${hoursLabel(est.minutes)} · ${est.donated ? `donated (${moneyLabel(est.price_cents)} value)` : moneyLabel(est.price_cents)}`
-    : choice === 'later' ? `After launch · ${hoursLabel(est.minutes)} · ${creditsLabel(est.credits)}` : 'Not now';
+  const parts = pick ? ` · ${partsLabel(lines, pick.chosen)}` : '';
+  const detail = clip(choice === 'now' ? `Added to the build · ${hoursLabel(minutes)} · ${est.donated ? `donated (${moneyLabel(cents)} value)` : moneyLabel(cents)}${parts}`
+    : choice === 'later' ? `After launch · ${hoursLabel(minutes)} · ${creditsLabel(creditsOf(minutes))}${parts}` : 'Not now');
   const [won] = await db.batch([
     db.prepare(
-      `UPDATE change_estimates SET status = ?, decided_at = CURRENT_TIMESTAMP, decided_by_user_id = ?, decided_version = version, decided_token = ?, updated_at = CURRENT_TIMESTAMP
+      `UPDATE change_estimates SET status = ?, decided_at = CURRENT_TIMESTAMP, decided_by_user_id = ?, decided_version = version, decided_token = ?,
+         chosen_lines = ?, chosen_minutes = ?, chosen_price_cents = ?, updated_at = CURRENT_TIMESTAMP
        WHERE item_id = ? AND client_id = ? AND status = 'offered' AND version = ?`
-    ).bind(status, user.id, token, item.id, client.id, input.version),
+    ).bind(status, user.id, token, pick ? JSON.stringify(pick.chosen) : null, pick ? pick.minutes : null, pick ? cents : null, item.id, client.id, input.version),
     db.prepare(
       `UPDATE items SET status = 'planned', phase = ?, tier = ?,
          position = CASE WHEN tier = ? THEN position ELSE (SELECT COALESCE(MAX(p.position), 0) + 1 FROM items p WHERE p.client_id = ? AND p.project_id = ? AND p.kind = ? AND p.tier = ?) END,
@@ -245,15 +315,22 @@ const rowOf = async (db, itemId) => {
 // For Today: estimates waiting on a client's decision, and approved changes still to bill and schedule.
 export async function estimateLists(db) {
   const { results } = await db.prepare(
-    `SELECT e.item_id, e.client_id, c.slug, c.name AS client, i.title, e.minutes, e.price_cents, e.credits, e.status, e.offered_at, e.decided_at,
-            e.handled_at, e.sf_error, e.sf_task_id, e.donated, u.name AS decided_by,
+    `SELECT e.item_id, e.client_id, c.slug, c.name AS client, i.title, e.status, e.offered_at, e.decided_at,
+            COALESCE(e.chosen_minutes, e.minutes) AS minutes, COALESCE(e.chosen_price_cents, e.price_cents) AS price_cents,
+            e.lines, e.chosen_lines, e.handled_at, e.sf_error, e.sf_task_id, e.donated, u.name AS decided_by,
             CAST(julianday('now') - julianday(e.offered_at) AS INTEGER) AS days_waiting
      FROM change_estimates e JOIN items i ON i.id = e.item_id AND i.client_id = e.client_id JOIN clients c ON c.id = e.client_id
      LEFT JOIN users u ON u.id = e.decided_by_user_id
      WHERE e.status = 'offered' OR (e.status IN ('approved_now', 'approved_later') AND e.handled_at IS NULL)
      ORDER BY e.offered_at`
   ).all();
-  const fmt = r => ({ ...r, hours_label: hoursLabel(r.minutes), price_label: moneyLabel(r.price_cents), credits_label: creditsLabel(r.credits), url: `#/${r.slug}/backlog/${r.item_id}` });
+  // A pick list waiting on the client shows its most (every part); an approved one what was chosen ("2 of 4 parts").
+  const fmt = ({ lines: raw, chosen_lines, ...r }) => {
+    const lines = parseLines(raw), pick = isPickList(lines), chosen = pick ? chosenOf(chosen_lines) : null;
+    return { ...r, pick, credits: creditsOf(r.minutes), hours_label: hoursLabel(r.minutes), price_label: (pick && r.status === 'offered' ? 'up to ' : '') + moneyLabel(r.price_cents),
+      credits_label: creditsLabel(creditsOf(r.minutes)), parts_label: chosen ? `${chosen.length} of ${lines.length} parts` : pick ? `${lines.length} parts to pick from` : '',
+      url: `#/${r.slug}/backlog/${r.item_id}` };
+  };
   return {
     waiting: results.filter(r => r.status === 'offered').map(fmt),
     toHandle: results.filter(r => r.status !== 'offered').map(fmt),
@@ -342,7 +419,8 @@ export async function estimateAdmin({ request, env, url, route, path, method, wh
         // Re-estimating goes back to a draft with a new version, so an old decision can never apply to a new number.
         await db.prepare(
           `UPDATE change_estimates SET minutes = ?, rate_cents = ?, price_cents = ?, credits = ?, schedule_note = ?, scope_note = ?, donated = ?, lines = ?, status = 'draft',
-             version = version + 1, offered_at = NULL, decided_at = NULL, decided_by_user_id = NULL, decided_version = NULL, decided_token = '', updated_at = CURRENT_TIMESTAMP
+             version = version + 1, offered_at = NULL, decided_at = NULL, decided_by_user_id = NULL, decided_version = NULL, decided_token = '',
+             chosen_lines = NULL, chosen_minutes = NULL, chosen_price_cents = NULL, updated_at = CURRENT_TIMESTAMP
            WHERE item_id = ? AND status IN ('draft', 'offered', 'not_now', 'withdrawn')`
         ).bind(minutes, clientRate, price, credits, schedule, scope, donated, linesJson, item.id).run();
       }
@@ -358,8 +436,11 @@ export async function estimateAdmin({ request, env, url, route, path, method, wh
          WHERE item_id = ? AND status = 'draft'`
       ).bind(clientRate, price, item.id).run();
       if (!done.meta.changes) throw new InputError('Only a draft can be sent to the client.', 409);
+      const lines = parseLines(current.lines), optional = lines.filter(l => l.optional).length;
+      // A pick list says so on the bell: how many parts to pick from, and the most it can come to.
       await logEvent(db, item.client_id, item.id, 'estimate_offered', { title: item.title, kind: item.kind },
-        `About ${hoursLabel(current.minutes)} · ${current.donated ? `donated (${moneyLabel(price)} value)` : moneyLabel(price)}`, actor).run();
+        optional ? `Pick what you want: ${optional} optional part${optional === 1 ? '' : 's'}${optional < lines.length ? ` and ${lines.length - optional} included` : ''} · up to ${hoursLabel(current.minutes)} · up to ${current.donated ? `${moneyLabel(price)} value, donated` : moneyLabel(price)}`
+          : `About ${hoursLabel(current.minutes)} · ${current.donated ? `donated (${moneyLabel(price)} value)` : moneyLabel(price)}`, actor).run();
       return reply();
     }
     if (action === 'withdraw' && method === 'POST') {
