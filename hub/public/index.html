@@ -2051,7 +2051,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
             }
             return '';
           };
-          nodes.push(h('div', { class: 'stack' }, h('label', { hidden: rows.length > 0 }, 'Hours ', hours), lineEditor, schedule, scope, h('label', {}, gift, ' Donate this (Positive Tribes covers it)'), formError, h('div', { class: 'actions' },
+          nodes.push(h('div', { class: 'stack' }, h('label', { hidden: rows.length > 0 }, 'Hours ', hours), lineEditor, schedule, scope, h('label', { style: 'display:flex;align-items:center;gap:8px;font-weight:400' }, gift, 'Donate this (Positive Tribes covers it)'), formError, h('div', { class: 'actions' },
             h('button', { class: 'btn small', type: 'button', onclick: () => {
               const problem = check();
               if (problem) { formError.textContent = problem; formError.hidden = false; return; }
