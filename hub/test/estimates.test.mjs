@@ -734,3 +734,14 @@ test('pick list: needing a line that is always included is dropped, since it is 
   assert.equal((await estimate(1, 1, { lines: [{ label: 'Setup', hours: 1 }, { label: 'Photo', hours: 1, optional: true, needs: 0 }] })).status, 201);
   assert.equal(JSON.parse(row(1).lines)[1].needs, undefined);
 });
+
+test('pick list: the chosen price is the sum of the per-line prices shown, even at an odd rate', async () => {
+  const s = setup();
+  s.sqlite.exec('UPDATE clients SET hourly_rate_cents = 4999 WHERE id = 1');
+  await s.estimate(1, 1, { lines: [{ label: 'A', hours: 0.5, optional: true }, { label: 'B', hours: 0.5, optional: true }] });
+  await s.offer(1);
+  const view = (await s.call('molly@uep.org', 'c/uep/items')).body.items.find(i => i.id === 1).estimate;
+  const shown = view.lines.reduce((t, l) => t + l.price_cents, 0);
+  assert.equal((await s.call('molly@uep.org', 'c/uep/items/1/estimate/decide', 'POST', { choice: 'now', version: 1, lines: [0, 1] })).status, 200);
+  assert.equal(s.row(1).chosen_price_cents, shown);
+});

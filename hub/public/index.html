@@ -1717,7 +1717,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const fail = message => { if (errorBox) { errorBox.textContent = message; errorBox.hidden = false; } else showError(message); };
     try {
       const data = await api(base() + '/items/' + item.id + '/estimate/decide', post({ choice, version: item.estimate.version, ...(lines ? { lines } : {}) }));
-      if (state.picks) delete state.picks[item.id];
+      if (state.picks) delete state.picks[item.id + ':' + item.estimate.version];
       state.items = data.items; render();
     } catch (e) {
       fail(e.message);
@@ -1756,7 +1756,9 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   function pickForm(item, e, off) {
     state.picks = state.picks || {};
     const lines = e.lines, uid = 'pick-' + item.id + '-' + (pickForm.seq = (pickForm.seq || 0) + 1);
-    const picks = new Set((state.picks[item.id] || []).filter(n => lines[n] && lines[n].optional));
+    // Ticks belong to one version of the estimate: a re-estimate (lines maybe reordered) starts from nothing ticked.
+    const key = item.id + ':' + e.version;
+    const picks = new Set((state.picks[key] || []).filter(n => lines[n] && lines[n].optional));
     const note = h('p', { class: 'pick-note meta', 'aria-live': 'polite' });
     const total = h('p', { class: 'big', 'aria-live': 'polite' });
     const err = h('p', { class: 'error', role: 'alert', hidden: true });
@@ -1771,7 +1773,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const boxes = lines.map((l, n) => l.optional ? h('input', { type: 'checkbox', 'aria-labelledby': uid + '-' + n, ...(off.disabled ? { disabled: true } : {}) }) : null);
     const update = () => {
       boxes.forEach((b, n) => { if (b) b.checked = picks.has(n); });
-      state.picks[item.id] = [...picks];
+      state.picks[key] = [...picks];
       const ns = chosen(), mins = sum(ns, 'minutes'), cents = sum(ns, 'price_cents');
       total.textContent = ns.length ? ns.length + (ns.length === 1 ? ' part' : ' parts') + ' · ' + hoursText(mins) + ' · ' + (e.donated ? usdText(cents) + ' value, donated' : usdText(cents)) : 'Nothing ticked yet';
       add.textContent = ns.length ? 'Add ' + ns.length + ' to the build · ' + (e.donated ? 'free' : usdText(cents)) : 'Add to the build';

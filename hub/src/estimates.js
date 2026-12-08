@@ -262,7 +262,8 @@ export async function decideEstimate({ db, env, url, client, user, item, input }
   // A pick list: the director's ticks, checked against the lines as they are now. The total comes from those lines at
   // the rate the estimate was sent with; anything the page says the total is, is ignored.
   const lines = parseLines(est.lines), pick = isPickList(lines) && choice !== 'not_now' ? chosenFrom(lines, input.lines) : null;
-  const minutes = pick ? pick.minutes : est.minutes, cents = pick ? priceCentsOf(pick.minutes, est.rate_cents) : est.price_cents;
+  // The chosen price is the sum of the per-line prices the director saw, so the button and the bill always agree.
+  const minutes = pick ? pick.minutes : est.minutes, cents = pick ? pick.chosen.reduce((t, n) => t + priceCentsOf(lines[n].minutes, est.rate_cents), 0) : est.price_cents;
   if (choice === 'later') {
     if (est.donated) throw new InputError('This change is donated, so there is nothing to put off. Add it to the build or choose Not now.', 409);
     if (!plan || plan.status === 'ended') throw new InputError('After launch needs a care plan.', 409);
