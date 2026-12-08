@@ -90,7 +90,7 @@ export async function handleReplies({ db, user, client, item, replyId, method, i
     const body = text(input.body, REPLY_MAX, { required: true, label: 'Reply' });
     // Someone else (Positive Tribes, or the author in another tab) changed it after this editor opened.
     if (input.was !== undefined && input.was !== reply.body) {
-      return { status: 409, json: { error: 'This reply was changed while you were editing it. Your words are still in the box: check the newer version above, then save again.', conflict: ['reply'] } };
+      return { status: 409, json: { error: 'This reply was changed while you were editing it. Your words are still in the box: keep what you want, then save again.', conflict: ['reply'] } };
     }
     if (body === reply.body) return { status: 200 };
     await db.batch([
