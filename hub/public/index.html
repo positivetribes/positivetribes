@@ -1999,7 +1999,9 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
                 h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Remove line ' + (n + 1), onclick: () => removeLine(n) }, 'Remove')),
               (() => {
                 // Toggling Optional shows or hides Needs and the note in place (a re-render would drop the notes typed above).
-                const needs = n > 0 && h('label', { hidden: !l.optional }, 'Needs ', h('select', { 'aria-label': 'Line ' + (n + 1) + ' needs', onchange: ev => { l.needs = ev.target.value === '' ? null : Number(ev.target.value); } },
+                const needs = n > 0 && h('label', { hidden: !l.optional }, 'Needs ', h('select', { 'aria-label': 'Line ' + (n + 1) + ' needs', onchange: ev => { l.needs = ev.target.value === '' ? null : Number(ev.target.value); },
+                  // Labels typed since the form opened: refresh the choices' words before the list opens.
+                  onfocus: ev => [...ev.target.options].slice(1).forEach((o, i) => { o.textContent = 'Line ' + (i + 1) + (rows[i].label ? ': ' + rows[i].label.slice(0, 40) : ''); }) },
                   h('option', { value: '' }, 'Nothing else'),
                   rows.slice(0, n).map((r, i) => h('option', { value: i, ...(l.needs === i ? { selected: true } : {}) }, 'Line ' + (i + 1) + (r.label ? ': ' + r.label.slice(0, 40) : '')))));
                 const note = h('input', { type: 'text', maxlength: 160, value: l.note, hidden: !l.optional, placeholder: 'One-line note the client sees (optional)', 'aria-label': 'Note for line ' + (n + 1), oninput: ev => { l.note = ev.target.value; } });

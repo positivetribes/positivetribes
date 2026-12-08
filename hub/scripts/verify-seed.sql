@@ -51,6 +51,7 @@ INSERT INTO change_estimates (item_id, client_id, minutes, rate_cents, price_cen
   (960, 901, 240, 5000, 20000, 8, 'approved_now', 1, datetime('now', '-6 days'), datetime('now', '-4 days'), (SELECT id FROM users WHERE email = 'dana@example.org'), 1, 'seed',
    '[{"label":"Report page","minutes":60},{"label":"Weekly email to the director","minutes":120,"optional":true},{"label":"CSV download","minutes":60,"optional":true}]',
    '[0,2]', 120, 10000, 'Pat Tribe');
+UPDATE items SET status = 'planned' WHERE id = 960 AND client_id = 901;
 INSERT INTO item_replies (client_id, item_id, user_id, author_email, author_name, author_pt, body, created_at, change_item_id) VALUES
   (901, 959, (SELECT id FROM users WHERE email = 'pt@example.org'), 'pt@example.org', 'Pat Tribe', 1, 'Here are the pieces, priced one by one. Tick the ones you want on the card below.', datetime('now', '-1 days'), 958);
 
