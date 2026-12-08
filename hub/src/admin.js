@@ -797,7 +797,10 @@ export async function loadSearchIndex(hub, db) {
   const [clients, projects, items, docs] = hub ? await Promise.all([
     hub.prepare('SELECT id, slug, name, salesforce_account_id FROM clients ORDER BY name').all(),
     hub.prepare('SELECT id, client_id, name FROM projects ORDER BY position, id').all(),
-    hub.prepare(`SELECT id, legacy_id, client_id, project_id, kind, title, details, answer, done, updated_at FROM items
+    // A question's whole reply thread is searchable, not only its newest reply (items.answer).
+    hub.prepare(`SELECT id, legacy_id, client_id, project_id, kind, title, details, done, updated_at,
+                   CASE WHEN kind = 'question' THEN COALESCE((SELECT group_concat(body, char(10)) FROM (SELECT body FROM item_replies r
+                     WHERE r.client_id = items.client_id AND r.item_id = items.id ORDER BY r.id)), answer) ELSE answer END AS answer FROM items
                  WHERE kind IN (${SEARCH_KINDS.map(() => '?').join(', ')}) ORDER BY id DESC`).bind(...SEARCH_KINDS).all(),
     hub.prepare('SELECT id, client_id, project_id, kind, title, url, note, status, visible, doc_date FROM documents ORDER BY doc_date DESC, id DESC').all()
   ]) : [{ results: [] }, { results: [] }, { results: [] }, { results: [] }];

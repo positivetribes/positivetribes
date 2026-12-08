@@ -24,6 +24,7 @@ import { askPhase, askCare, pendingFor, answerAsk, runFeedback } from './feedbac
 import { handlePhotos, listPhotos } from './photos.js';
 import { handleBoards } from './boards.js';
 import { filesFor, handleItemFiles, itemFileKeys } from './files.js';
+import { repliesFor, handleReplies, insertReply, REPLY_MAX } from './replies.js';
 export { windowEnd };
 
 // Credit routes take JSON only (the Origin check for every client write is in fetch below).
@@ -41,6 +42,8 @@ const STATUS_NAMES = {
   problem: { new: 'Reported', planned: 'Fixing', built: 'Fixed, ready to retest', declined: 'Not fixing' }
 };
 const FIELD_NAMES = { title: 'title', details: 'details', owner: 'who answers', project_id: 'list' };
+// Text fields an editor can send with what they said when it opened ({ was: {...} }), and how a conflict names them.
+const GUARDED = { title: 'title', details: 'details', owner: '"who answers"', answer: 'reply' };
 
 // Remembers that this person has the hub open: once per 10 minutes at most, so a page left open costs little.
 const markSeen = (db, user) => db.prepare(
@@ -111,12 +114,14 @@ async function listItems(db, clientId, user) {
      WHERE i.client_id = ?1
      ORDER BY p.position, p.id, i.kind DESC, CASE i.tier WHEN 'must' THEN 0 WHEN 'nice' THEN 1 ELSE 2 END, i.done, i.position, i.id`
   ).bind(clientId, String(user?.email || '')).all();
-  const [estimates, donated, answers, answerDays, files, reqRefs] = await Promise.all([estimatesFor(db, clientId, user), donatedTimeFor(db, clientId, user), answersFor(db, clientId, user), answerDaysFor(db, clientId), filesFor(db, clientId, user), requirementRefsFor(db, clientId)]);
+  const [estimates, donated, answers, answerDays, files, reqRefs, replies] = await Promise.all([estimatesFor(db, clientId, user), donatedTimeFor(db, clientId, user), answersFor(db, clientId, user), answerDaysFor(db, clientId), filesFor(db, clientId, user), requirementRefsFor(db, clientId), repliesFor(db, clientId, user)]);
   return results.map(({ proposal_doc_title, proposal_doc_url, proposal_doc_visible, image_ids, ...item }) => ({
     ...item, done: Boolean(item.done), asks_back: Boolean(item.asks_back),
     // Screenshots: ids only, plus whether this viewer added each one (so they may remove it). Never who else did.
     images: image_ids ? String(image_ids).split(',').map(x => { const [id, mine] = x.split(':'); return { id: Number(id), mine: mine === '1' }; }) : [], files: files.get(item.id) || [], estimate: estimates.get(item.id) || null, donated_time: donated.get(item.id) || [],
     answered_at: answers.get(item.id)?.at || null, answer_date: answerDays.get(item.id) || null, answered_mine: Boolean(answers.get(item.id)?.mine),
+    // A question's answers, oldest first (src/replies.js): names and dates, never emails. items.answer is the newest one.
+    ...item.kind === 'question' ? { replies: replies.get(item.id) || [] } : {},
     // The agreed requirement rows that name this card (refs only, never their text: the requirements copy is Positive Tribes').
     requirement_refs: item.kind === 'change' ? reqRefs.get(item.legacy_id ?? item.id) || [] : [],
     // The proposal's link is the document's own visibility: clients never get the title or URL of a hidden document.
@@ -635,6 +640,18 @@ export default {
         return json({ error: 'Not found.' }, 404);
       }
 
+      // Replies on a question (src/replies.js): anyone who can see the client adds one; the author or Positive Tribes
+      // edits or deletes it. JSON only (the Origin check above covers every write).
+      const replyPath = url.pathname.match(/^\/api\/c\/([a-z0-9-]+)\/items\/(\d+)\/replies(?:\/(\d+))?$/);
+      if (replyPath) {
+        if (!['POST', 'PATCH', 'DELETE'].includes(method) || (method === 'POST') === Boolean(replyPath[3])) return json({ error: 'Not found.' }, 404);
+        const client = await scope(db, user, replyPath[1]);
+        const item = await requireItem(db, client.id, replyPath[2]);
+        if (method !== 'DELETE' && !isJson(request)) throw new InputError('Send JSON.', 415);
+        const out = await handleReplies({ db, user, client, item, replyId: replyPath[3], method, input: method === 'DELETE' ? {} : await body(request), text });
+        return json({ ok: out.status !== 409, ...out.json, items: await listItems(db, client.id, user) }, out.status);
+      }
+
       // Files on an item (documents, logos, headshots): see src/files.js. Same people as screenshots.
       const itemFiles = url.pathname.match(/^\/api\/c\/([a-z0-9-]+)\/items\/(\d+)\/files(?:\/(\d+))?$/);
       if (itemFiles) {
@@ -810,6 +827,22 @@ export default {
       if (rawId && method === 'PATCH' && !action) {
         const item = await requireItem(db, client.id, rawId);
         const b = await body(request);
+        // Stale-write guard: the editor sends what each text field said when it opened (was). If someone changed one of
+        // those since, nothing is saved and the person sees the newer version, instead of silently writing over it.
+        if (b.was !== undefined) {
+          if (!b.was || typeof b.was !== 'object' || Array.isArray(b.was)) throw new InputError('was must be an object.');
+          const changed = Object.keys(GUARDED).filter(key => b.was[key] !== undefined && String(b.was[key]) !== String(item[key] ?? ''));
+          if (changed.length) {
+            const last = await db.prepare(
+              "SELECT actor_name, actor_email FROM events WHERE client_id = ? AND item_id = ? AND action IN ('edited', 'answered') ORDER BY id DESC LIMIT 1"
+            ).bind(client.id, item.id).first();
+            const by = last && String(last.actor_email).toLowerCase() !== String(user.email).toLowerCase() && String(last.actor_name || '').trim();
+            return json({
+              error: `${by ? by + ' changed' : 'Someone changed'} this ${changed.map(key => GUARDED[key]).join(' and ')} while you had it open, so nothing was saved. Your words are still in the form: check the newer version, then save again.`,
+              conflict: changed, items: await listItems(db, client.id, user)
+            }, 409);
+          }
+        }
         const title = b.title === undefined ? item.title : text(b.title, 160, { required: true, label: 'Title' });
         const details = b.details === undefined ? item.details : text(b.details, 2000, { label: 'Details' });
         if (b.done !== undefined && typeof b.done !== 'boolean') throw new InputError('Done must be true or false.');
@@ -817,7 +850,11 @@ export default {
         const tier = b.tier === undefined ? item.tier : tierOf(b.tier);
         const phase = b.phase === undefined ? item.phase : phaseOf(b.phase);
         const owner = b.owner === undefined ? item.owner : text(b.owner, 60, { label: 'Who answers' });
-        const answer = b.answer === undefined ? item.answer : text(b.answer, 2000, { label: 'Answer' });
+        const answer = b.answer === undefined ? item.answer : text(b.answer, REPLY_MAX, { label: 'Answer' });
+        // A question's answers are replies now: an answer sent here (a page opened before threads, or a script) is added
+        // as this person's reply instead of replacing anyone's words. Clearing one means deleting the reply.
+        const asReply = item.kind === 'question' && answer !== item.answer;
+        if (asReply && !answer) throw new InputError('Answers on questions are replies now. Delete the reply instead.');
         const projectId = b.project_id === undefined ? item.project_id : (await requireProject(db, client.id, b.project_id)).id;
         // Which phase it ships in: only Positive Tribes sets it, and it follows the item to another list only by being cleared.
         let releaseId = item.release_id ?? null;
@@ -906,6 +943,7 @@ export default {
         const proposal = proposalState !== (item.proposal_state ?? '') ? ['proposal', { '': 'No longer marked as needing a proposal', planned: 'We will send a proposal for this', sent: 'Proposal sent' }[proposalState]] : null;
         const covered = agreementRef !== (item.agreement_ref ?? '') ? ['covered', agreementRef ? 'In the agreement: ' + agreementRef : 'No longer marked as in the agreement'] : null;
         await db.batch([
+          ...asReply ? [insertReply(db, client, item, user, answer)] : [],
           db.prepare(
             `UPDATE items SET title = ?, details = ?, owner = ?, answer = ?, done = ?, tier = ?, phase = ?, project_id = ?, position = ?, status = ?, release_id = ?, agreement_ref = ?, proposal_state = ?, proposal_document_id = ?, asks_back = ?, updated_at = CURRENT_TIMESTAMP
              WHERE id = ? AND client_id = ?`
@@ -934,6 +972,7 @@ export default {
           db.prepare('DELETE FROM change_estimates WHERE item_id = ? AND client_id = ?').bind(item.id, client.id),
           db.prepare('DELETE FROM item_images WHERE item_id = ? AND client_id = ?').bind(item.id, client.id),
           db.prepare('DELETE FROM item_files WHERE item_id = ? AND client_id = ?').bind(item.id, client.id),
+          db.prepare('DELETE FROM item_replies WHERE item_id = ? AND client_id = ?').bind(item.id, client.id),
           db.prepare('DELETE FROM items WHERE id = ? AND client_id = ?').bind(item.id, client.id),
           logEvent(db, client.id, item.id, 'deleted', item, '', user)
         ]);

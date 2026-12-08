@@ -6,7 +6,7 @@
 //   node scripts/item.mjs <client-slug> new --project <id> --title "text" --tier must|nice|idea
 //        [--kind change|question|problem] [--phase ...] [--details "text"] [--owner "text"] [--apply]
 //
-// Changes: --done | --reopen   --answer "text"   --phase review|prototype|full|later   --tier must|nice|idea
+// Changes: --done | --reopen   --answer "text" (on a question: adds Eric's reply to its thread)   --phase review|prototype|full|later   --tier must|nice|idea
 //          --due YYYY-MM-DD|none   --title "text"   --details "text"
 //          --asks-back | --no-asks-back   (a question: our answer asks the client something back)
 // Without --apply it only looks the item up and prints the SQL it would run.
@@ -139,7 +139,16 @@ export function buildSql(item, changes, actor = ACTOR) {
   for (const key of ['title', 'details']) {
     if (changes[key] !== undefined && changes[key] !== item[key]) { sets.push(`${key} = ${sq(changes[key])}`); edited.push(key); }
   }
+  // A question's answers are a thread (migration 0052): --answer adds Eric's reply and never replaces anyone's words.
+  // items.answer follows the newest reply, as in the app (src/replies.js).
+  const replies = [];
   if (changes.answer !== undefined && changes.answer !== item.answer) {
+    if (item.kind === 'question') {
+      if (!changes.answer.trim()) throw new Error('A question\'s answers are replies now: delete the reply in the hub instead of clearing --answer.');
+      replies.push(`INSERT INTO item_replies (client_id, item_id, user_id, author_email, author_name, author_pt, body) VALUES (` +
+        `${item.client_id}, ${item.id}, (SELECT id FROM users WHERE lower(email) = ${sq(actor.email.toLowerCase())}), ${sq(actor.email.toLowerCase())}, ` +
+        `COALESCE((SELECT NULLIF(trim(name), '') FROM users WHERE lower(email) = ${sq(actor.email.toLowerCase())}), ${sq(actor.name)}), 1, ${sq(changes.answer)});`);
+    }
     sets.push(`answer = ${sq(changes.answer)}`);
     if (changes.answer) event('answered', clip(changes.answer));
   }
@@ -164,7 +173,7 @@ export function buildSql(item, changes, actor = ACTOR) {
   if (asksBack !== (item.asks_back ?? 0)) sets.push(`asks_back = ${asksBack}`);
   if (edited.length) event('edited', 'Changed ' + edited.join(', '));
   if (!sets.length) return '';
-  return [`UPDATE items SET ${sets.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ${item.id} AND client_id = ${item.client_id};`, ...events].join('\n');
+  return [...replies, `UPDATE items SET ${sets.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ${item.id} AND client_id = ${item.client_id};`, ...events].join('\n');
 }
 
 const HUB = join(dirname(fileURLToPath(import.meta.url)), '..');
