@@ -163,7 +163,7 @@ async function salesforceOverview(env, refresh) {
   const auth = await salesforce(env);
   const [accounts, tasks, events, cases, leads] = await Promise.all([
     records(auth, 'SELECT Id, Name, Type, Website, (SELECT Id, Name, StageName, CloseDate, NextStep, IsClosed, IsWon FROM Opportunities ORDER BY CloseDate) FROM Account WHERE IsPersonAccount = false AND Name != ' + quote(OWN_ACCOUNT) + ' ORDER BY Name LIMIT 200'),
-    records(auth, 'SELECT Id, Subject, ActivityDate, CreatedDate, CompletedDateTime, IsClosed, AccountId, OwnerId, Owner.Name, Who.Name FROM Task WHERE AccountId != null AND (IsClosed = false OR CreatedDate = LAST_N_DAYS:60) ORDER BY CreatedDate DESC LIMIT 400'),
+    records(auth, 'SELECT Id, Subject, ActivityDate, CreatedDate, CompletedDateTime, IsClosed, AccountId, OwnerId, Owner.Name, Who.Name FROM Task WHERE AccountId != null AND (IsClosed = false OR CreatedDate = LAST_N_DAYS:60) ORDER BY IsClosed, CreatedDate DESC LIMIT 400'),
     records(auth, 'SELECT Id, Subject, StartDateTime, IsAllDayEvent, ActivityDate, AccountId FROM Event WHERE AccountId != null AND IsChild = false AND (ActivityDate = LAST_N_DAYS:60 OR ActivityDate = NEXT_N_DAYS:30) ORDER BY ActivityDate LIMIT 300'),
     records(auth, 'SELECT Id, CaseNumber, Subject, Status, Priority, CreatedDate, AccountId FROM Case WHERE IsClosed = false ORDER BY CreatedDate DESC LIMIT 100'),
     records(auth, "SELECT Id, Name, Company, Status, Rating, LeadSource, CreatedDate, LastActivityDate, (SELECT Id FROM Tasks WHERE IsClosed = false LIMIT 1) FROM Lead WHERE IsConverted = false AND (Rating = null OR Rating != 'Cold') ORDER BY CreatedDate DESC LIMIT 50")
@@ -177,7 +177,7 @@ async function salesforceClient(env, accountId) {
   const id = quote(accountId);
   const [accounts, tasks, events, cases, contacts, history] = await Promise.all([
     records(auth, 'SELECT Id, Name, Type, Website, Description, (SELECT Id, Name, StageName, CloseDate, NextStep, IsClosed, IsWon FROM Opportunities ORDER BY CloseDate) FROM Account WHERE Id = ' + id),
-    records(auth, 'SELECT Id, Subject, ActivityDate, CreatedDate, CompletedDateTime, IsClosed, AccountId, OwnerId, Owner.Name, Who.Name FROM Task WHERE AccountId = ' + id + ' ORDER BY CreatedDate DESC LIMIT 300'),
+    records(auth, 'SELECT Id, Subject, ActivityDate, CreatedDate, CompletedDateTime, IsClosed, AccountId, OwnerId, Owner.Name, Who.Name FROM Task WHERE AccountId = ' + id + ' ORDER BY IsClosed, CreatedDate DESC LIMIT 300'),
     records(auth, 'SELECT Id, Subject, StartDateTime, IsAllDayEvent, ActivityDate, AccountId FROM Event WHERE AccountId = ' + id + ' AND IsChild = false ORDER BY ActivityDate DESC LIMIT 200'),
     records(auth, 'SELECT Id, CaseNumber, Subject, Status, Priority, CreatedDate, ClosedDate, IsClosed, AccountId FROM Case WHERE AccountId = ' + id + ' ORDER BY CreatedDate DESC LIMIT 100'),
     records(auth, 'SELECT Id, Name, Title, Email, Phone FROM Contact WHERE AccountId = ' + id + ' ORDER BY Name LIMIT 100'),
@@ -650,6 +650,12 @@ async function syncStep(env, db, before, after) {
   if (Object.keys(patch).length) await sfRequest(auth, 'PATCH', '/sobjects/Task/' + id, patch).catch(ignoreGone);
 }
 
+// An open step shows its Task's Subject, due date and owner: Salesforce wins.
+function followTask(env, db, row, t, writes) {
+  const owner = ownerOf(env, t), due = t.ActivityDate || null, title = t.Subject || 'Task';
+  if (row.title !== title || row.due_date !== due || row.owner !== owner) writes.push(db.prepare('UPDATE next_steps SET title = ?, due_date = ?, owner = ? WHERE id = ?').bind(title, due, owner, row.id));
+}
+
 // On each page load: bring in open Tasks, follow what changed in Salesforce, and retry anything that did not reach it.
 // openTasks are the open Tasks Salesforce returned for the accounts in view; accountIds limits the steps looked at.
 async function reconcileSteps(env, db, openTasks, accountIds) {
@@ -663,21 +669,22 @@ async function reconcileSteps(env, db, openTasks, accountIds) {
   for (const t of openTasks) {
     if (t.IsClosed || isEmailTask(t) || !inView.has(t.AccountId)) continue;
     open.add(t.Id);
-    const row = byTask.get(t.Id), owner = ownerOf(env, t), due = t.ActivityDate || null, title = t.Subject || 'Task';
-    if (!row) writes.push(db.prepare("INSERT OR IGNORE INTO next_steps (account_id, title, due_date, source, sf_task_id, owner) VALUES (?, ?, ?, 'you', ?, ?)").bind(t.AccountId, title, due, t.Id, owner));
-    else if (row.status === 'open') {
-      if (row.title !== title || row.due_date !== due || row.owner !== owner) writes.push(db.prepare('UPDATE next_steps SET title = ?, due_date = ?, owner = ? WHERE id = ?').bind(title, due, owner, row.id));
-    } else fixes.push(syncStep(env, db, null, row));
+    const row = byTask.get(t.Id);
+    if (!row) writes.push(db.prepare("INSERT OR IGNORE INTO next_steps (account_id, title, due_date, source, sf_task_id, owner) VALUES (?, ?, ?, 'you', ?, ?)").bind(t.AccountId, t.Subject || 'Task', t.ActivityDate || null, t.Id, ownerOf(env, t)));
+    else if (row.status === 'open') followTask(env, db, row, t, writes);
+    else fixes.push(syncStep(env, db, null, row));
   }
-  // Linked open steps whose Task is no longer open: closed there means done here; gone means removed.
+  // Linked open steps whose Task was not in that list: closed there means done here; gone means removed; still open
+  // (an older Task past the list's limit) still takes its Subject and date, so a re-dated Task moves its step too.
   const missing = rows.filter(r => r.status === 'open' && realTaskId(r.sf_task_id) && !open.has(r.sf_task_id));
   for (let i = 0; i < missing.length; i += 100) {
     const chunk = missing.slice(i, i + 100);
-    const found = new Map((await records(auth, 'SELECT Id, IsClosed FROM Task WHERE Id IN (' + chunk.map(r => quote(r.sf_task_id)).join(',') + ')')).map(t => [t.Id, t]));
+    const found = new Map((await records(auth, 'SELECT Id, Subject, ActivityDate, IsClosed, OwnerId, Owner.Name FROM Task WHERE Id IN (' + chunk.map(r => quote(r.sf_task_id)).join(',') + ')')).map(t => [t.Id, t]));
     for (const r of chunk) {
       const t = found.get(r.sf_task_id);
       if (!t) writes.push(db.prepare("UPDATE next_steps SET status = 'dismissed' WHERE id = ?").bind(r.id));
       else if (t.IsClosed) writes.push(db.prepare("UPDATE next_steps SET status = 'done', done_at = ? WHERE id = ?").bind(new Date().toISOString(), r.id));
+      else followTask(env, db, r, t, writes);
     }
   }
   if (writes.length) await db.batch(writes);

@@ -608,7 +608,7 @@ function fakeOrg() {
       if (/FROM Account WHERE Id/.test(q)) return rows([{ Id: UEP, Name: "Up Ending Parkinson's", Opportunities: { records: [{ Id: UEP_OPP, Name: 'Scheduler', StageName: 'Build', CloseDate: '2026-12-01', IsClosed: false }] } }]);
       if (/FROM Opportunity WHERE AccountId/.test(q)) return rows([{ Id: UEP_OPP }]);
       if (/FROM Task WHERE Id IN/.test(q)) { const ids = [...q.matchAll(/'([^']+)'/g)].map(m => m[1]); return rows([...org.tasks.values()].filter(t => ids.includes(t.Id))); }
-      if (/FROM Task WHERE AccountId =/.test(q)) return rows([...org.tasks.values()]);
+      if (/FROM Task WHERE AccountId =/.test(q)) { org.listQuery = q; return rows([...org.tasks.values()].filter(t => !t.pastLimit)); }
       return rows([]);
     }
     if (org.failWrites) return Response.json([{ errorCode: 'UNAVAILABLE' }], { status: 503 });
@@ -710,6 +710,24 @@ test('the client page brings in open Tasks and follows what changed in Salesforc
   await page();
   assert.equal(org.tasks.size, count);
   assert.equal([...org.tasks.values()].filter(t => t.Subject === 'Suggested idea').length, 1);
+  fakeSalesforce = null;
+});
+
+test('a step follows its Task when the Task is re-dated, even past the page\'s Task list limit', async () => {
+  const org = fakeOrg();
+  const { db, sqlite } = database();
+  org.task('00TOLD000000001', { Subject: 'Check the texting campaign', ActivityDate: '2026-12-04' });
+  const page = async () => (await call(db, 'GET', `/api/admin/clients/${UEP}`, undefined, { env: SF })).body;
+  await page();
+  assert.match(org.listQuery, /ORDER BY IsClosed, CreatedDate DESC/, 'open Tasks come first, so recent email Tasks cannot crowd them out');
+  // Reworded and re-dated in Salesforce, and now older than the newest Tasks the page reads (step 133, 2026-12-08).
+  Object.assign(org.tasks.get('00TOLD000000001'), { Subject: 'Check the texting campaign covers volunteer groups', ActivityDate: '2027-03-01', pastLimit: true });
+  const view = await page();
+  assert.deepEqual(view.steps.map(s => [s.title, s.dueDate]), [['Check the texting campaign covers volunteer groups', '2027-03-01']]);
+  // Closed there while past the limit: done here.
+  org.tasks.get('00TOLD000000001').IsClosed = true;
+  await page();
+  assert.equal(sqlite.prepare("SELECT status FROM next_steps WHERE sf_task_id = '00TOLD000000001'").get().status, 'done');
   fakeSalesforce = null;
 });
 
