@@ -26,7 +26,7 @@ When a client or Eric adds, changes or drops something, work through this list i
 1. The requirements file (new or amended row).
 2. The hub item (phase, tier, answer).
 3. The prototype, if screens or wording change.
-4. UAT scripts or the acceptance tests doc.
+4. UAT scripts or the acceptance tests doc (format in `kits/uat-script.md`: checkbox steps with a small test.step number; renumber a test when its steps change).
 5. A dated Salesforce Task for any follow-up, plus a status-log entry. If price or scope changes, flag it to Eric before anything reaches the client.
 6. Run the check: `node kits/requirements/check-requirements.mjs --file docs/requirements.md --prefix R` from the repo root (copy the script into the repo's `scripts/`). It fails on an ID cited in code that has no row. Run it before every phase sign-off.
 
