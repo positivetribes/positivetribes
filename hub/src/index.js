@@ -25,6 +25,7 @@ import { handlePhotos, listPhotos } from './photos.js';
 import { handleBoards } from './boards.js';
 import { filesFor, handleItemFiles, itemFileKeys } from './files.js';
 import { repliesFor, handleReplies, insertReply, REPLY_MAX } from './replies.js';
+import { runJob, pingHubJobs } from './jobs.js';
 export { windowEnd };
 
 // Credit routes take JSON only (the Origin check for every client write is in fetch below).
@@ -377,44 +378,40 @@ export default {
   // Patch's morning check (cron in wrangler.jsonc). runPatch refuses to run off the production host or without the key.
   // The website digest (Mondays) pulls last week's Google Analytics numbers for Today; the project digest snapshots the Map.
   async scheduled(event, env, ctx) {
+    // Every job goes through runJob (src/jobs.js): it logs as before and records the run in job_runs, so Today's
+    // Automations line and the hourly "Hub jobs" Healthchecks ping can tell a late or failing job from a quiet one.
+    const count = r => ({ ...r, errors: r && r.errors ? r.errors.length : 0 });
     if (event.cron === PUSH_CRON) {
-      ctx.waitUntil(runPushAlerts(env).then(r => { if (r.events || 'started' in r) console.log('push_alerts', JSON.stringify(r)); })
-        .catch(error => console.error('push_alerts_failed', error.message)));
+      ctx.waitUntil(runJob(env, 'push-alerts', () => runPushAlerts(env), r => (r.events || 'started' in r ? r : undefined)));
       return;
     }
     if (event.cron === SUPPORT_CRON) {
-      ctx.waitUntil(runSupportWatch(env).then(r => console.log('support_watch', JSON.stringify(r)))
-        .catch(error => console.error('support_watch_failed', error.message)));
-      // Client emails (src/clientmail.js): instant ones, business hours only; off for every client until email_mode is set.
-      ctx.waitUntil(runClientInstant(env).then(r => console.log('client_mail_instant', JSON.stringify({ ...r, errors: r.errors ? r.errors.length : 0 })))
-        .catch(error => console.error('client_mail_instant_failed', error.message)));
-      // A Monday summary that failed is retried each business hour for the rest of its week.
-      ctx.waitUntil(runClientDigest(env, Date.now(), { retryOnly: true }).then(r => console.log('client_mail_digest_retry', JSON.stringify({ ...r, errors: r.errors ? r.errors.length : 0 })))
-        .catch(error => console.error('client_mail_digest_retry_failed', error.message)));
+      ctx.waitUntil(Promise.allSettled([
+        runJob(env, 'support-watch', () => runSupportWatch(env), count),
+        // Client emails (src/clientmail.js): instant ones, business hours only; off for every client until email_mode is set.
+        runJob(env, 'client-mail-instant', () => runClientInstant(env), count),
+        // A Monday summary that failed is retried each business hour for the rest of its week.
+        runJob(env, 'client-mail-retry', () => runClientDigest(env, Date.now(), { retryOnly: true }), count)
+      ]).then(() => pingHubJobs(env)).then(r => { if (r.pinged !== undefined) console.log('hub_jobs_ping', JSON.stringify(r)); })
+        .catch(error => console.error('hub_jobs_ping_failed', error.message)));
       return;
     }
     if (event.cron === WEB_CRON) {
-      ctx.waitUntil(runWebDigest(env, localDay(Date.now())).then(r => console.log('web_digest', r.ran ? 'saved ' + r.week : r.reason))
-        .catch(error => console.error('web_digest_failed', error.message)));
+      ctx.waitUntil(runJob(env, 'web-digest', () => runWebDigest(env, localDay(Date.now())), r => r.ran ? 'saved ' + r.week : r.reason));
       // The project digest (Map step 4): a snapshot of the Map so Today can show what changed since last week.
-      ctx.waitUntil(runMapDigest(env, localDay(Date.now()), { taskStatus: () => taskStatus(env) }).then(r => console.log('map_digest', r.ran ? `saved ${r.week}, ${r.projects} projects, ${r.drift} drift` : r.reason))
-        .catch(error => console.error('map_digest_failed', error.message)));
+      ctx.waitUntil(runJob(env, 'map-digest', () => runMapDigest(env, localDay(Date.now()), { taskStatus: () => taskStatus(env) }),
+        r => r.ran ? `saved ${r.week}, ${r.projects} projects, ${r.drift} drift` : r.reason));
       // Each client person's Monday summary (src/clientmail.js).
-      ctx.waitUntil(runClientDigest(env).then(r => console.log('client_mail_digest', JSON.stringify({ ...r, errors: r.errors ? r.errors.length : 0 })))
-        .catch(error => console.error('client_mail_digest_failed', error.message)));
+      ctx.waitUntil(runJob(env, 'client-mail-digest', () => runClientDigest(env), count));
       return;
     }
     // Phases whose testing window ended with no problems get a Salesforce Task to confirm and invoice (src/phasetask.js).
-    ctx.waitUntil(checkTestingWindows(env, env.DB, localDay(Date.now())).then(r => console.log('testing_windows', JSON.stringify(r)))
-      .catch(error => console.error('testing_windows_failed', error.message)));
+    ctx.waitUntil(runJob(env, 'testing-windows', () => checkTestingWindows(env, env.DB, localDay(Date.now()))));
     // Client feedback: value and quarterly asks, plus a retry for answers whose Salesforce Tasks failed (src/feedback.js).
-    ctx.waitUntil(runFeedback(env, env.DB, localDay(Date.now())).then(r => console.log('feedback_run', JSON.stringify(r)))
-      .catch(error => console.error('feedback_run_failed', error.message)));
+    ctx.waitUntil(runJob(env, 'feedback', () => runFeedback(env, env.DB, localDay(Date.now()))));
     // Email filing check: Gmail-logged email Tasks filed on another client's record move to the Contact's own (src/emailfix.js).
-    ctx.waitUntil(runEmailFiling(env, env.ADMIN_DB).then(r => console.log('email_filing', JSON.stringify(r)))
-      .catch(error => console.error('email_filing_failed', error.message)));
-    ctx.waitUntil(runPatch(env, 'cron').then(r => console.log('patch_run', r.ran ? `checked ${r.checked}, failed ${r.failed}` : r.reason))
-      .catch(error => console.error('patch_run_failed', error.message)));
+    ctx.waitUntil(runJob(env, 'email-filing', () => runEmailFiling(env, env.ADMIN_DB)));
+    ctx.waitUntil(runJob(env, 'patch', () => runPatch(env, 'cron'), r => r.ran ? `checked ${r.checked}, failed ${r.failed}` : r.reason));
   },
   async fetch(request, env) {
     const url = new URL(request.url);

@@ -60,7 +60,7 @@ Not yet: the read-only Cloudflare token (live-vs-config drift) and a weekly secu
 
 ## Deploy check (phase 2)
 
-`deploy-check.mjs` runs as the `predeploy` script of hub, backup and status (whoever deploys: Eric or a Claude session). No network or AI, about a second. It warns on secret-shaped strings in the Worker's files, tracked `.dev.vars`/`.env`, email addresses or phone numbers added since origin/main, uncommitted changes, and a HEAD that isn't on origin/main. It prints file:line and the kind of match, never the value. Warn-only until 2027-01-05; then set `DEPLOY_CHECK=block` in the predeploy line so secrets and personal data stop the deploy. To add it to another Worker: `"predeploy": "node <path>/kits/agents/deploy-check.mjs"`.
+`deploy-check.mjs` runs as the `predeploy` script of hub, backup and status (whoever deploys: Eric or a Claude session). No network or AI, about a second. It warns on secret-shaped strings in the Worker's files, tracked `.dev.vars`/`.env`, email addresses or phone numbers added since origin/main, uncommitted changes, and a HEAD that isn't on origin/main. It prints file:line and the kind of match, never the value. Blocking since 2026-12-08 (it was warn-only from 2026-12-03, and the first clean runs moved the date up from 2027-01-05): the predeploy line sets `DEPLOY_CHECK=block`, so secrets, tracked secret files and personal data stop the deploy; uncommitted or unpushed code only warns. For a false alarm, deploy once with `DEPLOY_CHECK=warn` and fix the pattern. To add it to another Worker: `"predeploy": "DEPLOY_CHECK=${DEPLOY_CHECK:-block} node <path>/kits/agents/deploy-check.mjs"`.
 
 ## Private files (git-ignored)
 

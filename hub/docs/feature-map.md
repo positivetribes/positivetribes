@@ -80,7 +80,7 @@ Tabs: Today, Clients, Care plans, Documents, Timeline, Map, Donated, Playbook. "
 
 | Feature | Route | How to reach / key controls | Code / API |
 |---|---|---|---|
-| Today | `#/command` | Your move (Now, Needs a reply, New answers, bill and schedule, Needs attention), Waiting on clients, Coming up, Recent, This week tiles | `renderToday` in `public/command.js`; `GET /api/admin/overview` |
+| Today | `#/command` | Your move (Now, Needs a reply, New answers, bill and schedule, Needs attention), Waiting on clients, Coming up, Recent, This week tiles and folded lines (Website, Automations, Projects, PoCs, Client feedback, Email filing) | `renderToday` in `public/command.js` (Automations: `automationsPart`, data `src/automations.js` + `src/jobs.js`); `GET /api/admin/overview` |
 | New from clients | `#/command/inbox` | bell footer "See all N"; Clear / Clear all; Patch panel | `renderInbox`; `GET /api/admin/inbox` |
 | Clients | `#/command/clients` | one card per client ("N new in the hub") | `GET /api/admin/overview` |
 | One client | `#/command/client/<Salesforce Account Id>` | click a client card; notes, next steps, activity, New in the hub | `GET /api/admin/clients/<id>` (needs Salesforce; empty locally) |

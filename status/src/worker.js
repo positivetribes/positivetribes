@@ -3,6 +3,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { handle, runChecks } from "./index.js";
 import { trackIncidents, closedSince, coverage } from "./incidents.js";
+import { heartbeat } from "./heartbeat.js";
 
 export class Incidents extends WorkerEntrypoint {
   async closedSince(sinceSecs) {
@@ -18,7 +19,8 @@ export default {
     const now = Math.floor(Date.now() / 1000);
     ctx.waitUntil(runChecks(env, now)
       .then((results) => trackIncidents(env, results, now))
-      .then((r) => { if (r.opened || r.closed) console.log("incidents", JSON.stringify(r)); })
-      .catch((error) => console.error("status_run_failed", error.message)));
+      .then((r) => { if (r.opened || r.closed) console.log("incidents", JSON.stringify(r)); return true; })
+      .catch((error) => { console.error("status_run_failed", error.message); return false; })
+      .then((ok) => heartbeat(env, ok, now)));
   },
 };

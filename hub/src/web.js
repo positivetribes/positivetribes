@@ -150,7 +150,8 @@ export async function runWebDigest(env, today, fetchFn = fetch) {
     // Keep a good earlier save for the same week; only the error is new.
     await db.prepare("INSERT INTO web_digest (week_start, error, ran_at) VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now')) ON CONFLICT(week_start) DO UPDATE SET error = excluded.error, ran_at = excluded.ran_at")
       .bind(week.start, String(error.message).slice(0, 300)).run();
-    return { ran: false, reason: error.message };
+    // jobFailed: src/jobs.js records the run as failed, so Today and the hourly Healthchecks ping show it.
+    return { ran: false, reason: error.message, jobFailed: true };
   }
 }
 

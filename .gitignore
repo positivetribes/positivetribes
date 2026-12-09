@@ -15,3 +15,7 @@
 
 # Agent eval run outputs (regenerated each iteration)
 kits/agents/evals-workspace/
+
+# Automation registry (kits/automations): names credentials and what each job can touch; the repo is public.
+kits/automations/registry.json
+kits/automations/registry.md

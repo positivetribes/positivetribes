@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler -c wrangler.jsonc dev --test-scheduled",
-    "predeploy": "node ../kits/agents/deploy-check.mjs",
+    "predeploy": "DEPLOY_CHECK=${DEPLOY_CHECK:-block} node ../kits/agents/deploy-check.mjs",
     "deploy": "wrangler -c wrangler.jsonc deploy",
     "test": "node --test test/*.test.mjs"
   },

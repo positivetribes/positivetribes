@@ -28,6 +28,8 @@ jobs:
           node-version: 24
       - name: The checker's own tests
         run: node --test kits/checks/checks.test.mjs
+      - name: Automations kit tests (rule-gate hooks, registry checks)
+        run: node --test kits/automations/hooks/rule-gates.test.mjs kits/automations/registry.test.mjs
       - name: Rules (new lines since the base branch)
         run: node kits/checks/checks.mjs --base "origin/${BASE_REF:-main}"
         env:

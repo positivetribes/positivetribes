@@ -276,6 +276,56 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
       <span class="meta">${esc(parts.join(' · '))}</span></summary><ul class="reply-list">${f.moves.slice(0, 30).map(row).join('')}</ul>
       <p class="muted small">Each night the hub moves Gmail-logged emails filed on another client's record to the contact's own Opportunity (or Account). Last 7 days.</p></details>` };
   };
+  // Automations (src/automations.js, kits/automations): one folded line. "All N hub jobs running" (plus whether
+  // Healthchecks is connected) when nothing is wrong; rust, naming what is late, failing or down, otherwise. Opened, it
+  // lists Needs you (each with its next step) above Running (time of the last good run only).
+  const automationsPart = data => {
+    const a = data.automations;
+    if (!a || (!a.jobs.length && !a.checks.length)) return { body: '', late: false };
+    const hours = d => d ? (Date.now() - Date.parse(/Z$|[+-]\d\d:\d\d$/.test(d) ? d : String(d).replace(' ', 'T') + 'Z')) / 3600e3 : null;
+    const ago = d => {
+      const h = hours(d);
+      if (h === null) return 'never';
+      return h < 1 ? 'under an hour ago' : h < 48 ? Math.round(h) + ' h ago' : Math.round(h / 24) + ' days ago';
+    };
+    // The error kind in words (jobs.js stores only a class name or an HTTP status, never a message).
+    const why = k => !k ? '' : /^HTTP 40[13]$/.test(k) ? 'sign-in refused (' + k.slice(5) + ')' : k === 'HTTP 429' ? 'rate limited (429)'
+      : /^HTTP 5/.test(k) ? 'the service it calls failed (' + k.slice(5) + ')' : k === 'TimeoutError' ? 'timed out'
+      : k === 'ReportedError' ? 'the run reported a problem' : k;
+    const WORDS = { late: 'late', failing: 'failing', down: 'down' };
+    const problems = [], running = [];
+    for (const j of a.jobs) {
+      if (j.state === 'failing') {
+        const signIn = /^HTTP 40[13]$/.test(j.error);
+        problems.push({ name: j.label, state: 'failing', meta: [why(j.error), 'last good run ' + ago(j.lastOk)].filter(Boolean).join(' · '),
+          next: signIn && j.fix ? 'Check ' + j.fix + '.' : 'Read the error in Cloudflare > tribe-hub > Logs (or npx wrangler tail tribe-hub).' });
+      } else if (j.state === 'late') {
+        const h = hours(j.lastOk);
+        problems.push({ name: j.label, state: 'late', meta: 'last good run ' + ago(j.lastOk),
+          next: j.name === 'daily-sync' ? j.fix.charAt(0).toUpperCase() + j.fix.slice(1) + '.' : (h === null ? 'No run yet' : 'No good run for ' + Math.round(h) + ' h') + "; check tribe-hub's cron triggers and Logs." });
+      } else running.push({ name: j.label, meta: j.state === 'waiting' ? 'waiting for its first run' : ago(j.lastOk) });
+    }
+    for (const c of a.checks) {
+      if (c.status === 'down') problems.push({ name: c.name, state: 'down', meta: 'Healthchecks · last ping ' + ago(c.lastPing), next: 'Open healthchecks.io for its last ping and the job\'s own logs.' });
+      else running.push({ name: c.name, meta: c.status === 'paused' ? 'paused' : c.status === 'new' ? 'no ping yet' : c.status === 'grace' ? 'running late, still in its grace time' : ago(c.lastPing) });
+    }
+    const hc = a.checksError === 'not set up' ? 'Healthchecks not connected' : a.checksError ? 'Healthchecks unread' : '';
+    const hcLine = !hc ? '' : `<p class="small"><strong>Healthchecks:</strong> ${esc(a.checksError === 'not set up' ? 'not connected · add the read-only HC_READ_KEY Worker secret' : 'could not be read (' + why(a.checksError) + '); showing the last list')}</p>`;
+    const late = problems.length > 0;
+    const hubJobs = a.jobs.length, checks = a.checks.filter(c => c.status !== 'paused').length;
+    const summary = late
+      ? problems.slice(0, 3).map(r => r.name + ' ' + WORDS[r.state]).join(' · ') + (problems.length > 3 ? ' · ' + (problems.length - 3) + ' more' : '')
+      : ['All ' + hubJobs + ' hub jobs' + (checks ? ' and ' + checks + ' checks' : '') + ' running', hc].filter(Boolean).join(' · ');
+    const label = (t, n) => `<p class="label"><strong>${esc(t)}</strong> <span class="muted small">${n}</span></p>`;
+    const bad = r => `<li class="late"><span class="what">${esc(r.name)}</span><span class="meta"><strong>${esc(r.state)}</strong> · ${esc(r.meta)}</span>
+      <span class="fix small">Next: ${esc(r.next)}</span></li>`;
+    const ok = r => `<li><span class="what">${esc(r.name)}</span><span class="meta">${esc(r.meta)}</span></li>`;
+    return { late, body: `<details class="est-group${late ? ' late' : ''}"><summary><span class="who">Automations</span>
+      <span class="meta">${esc(summary)}</span></summary>
+      ${problems.length ? label('Needs you', problems.length) + `<ul class="reply-list">${problems.map(bad).join('')}</ul>` : ''}
+      ${label('Running', running.length)}<ul class="reply-list">${running.map(ok).join('')}</ul>${hcLine}
+      <p class="muted small">Healthchecks emails you when a check stops. Registry and rules: kits/automations.</p></details>` };
+  };
   // PoC use (src/pocusage.js): one folded line per prospect PoC, last 7 days, opening to each person. Quiet edge; never rust.
   const pocPart = data => {
     const list = data.pocs || [];
@@ -379,7 +429,7 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
 
   function renderToday(box, data) {
     const attention = data.attention.slice().sort((a, b) => (a.day || '').localeCompare(b.day || ''));
-    const est = estimatesLine(data), cd = countdownRows(data), web = webPart(data), donated = donatedTile(data), fb = feedbackPart(data), ef = emailFilingPart(data), poc = pocPart(data), mp = mapPart(data);
+    const est = estimatesLine(data), cd = countdownRows(data), web = webPart(data), donated = donatedTile(data), fb = feedbackPart(data), ef = emailFilingPart(data), au = automationsPart(data), poc = pocPart(data), mp = mapPart(data);
     const now = nowList(data), inNow = now[0]?.type === 'reply' ? now[0].id : '';
     const group = label => `<h3 class="group-label">${esc(label)}</h3>`;
     const hour = new Date().getHours();
@@ -391,8 +441,8 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
       ${foldPanel('upcoming', 'Coming up', 'next 14 days', data.upcoming, shortList(data.upcoming, { tick: doneControl }, 5))}
       ${foldPanel('recent', 'Recent', 'last 14 days', data.recent, shortList(data.recent, undefined, 5))}
     </div>
-    ${group('This week' + (web.week ? ' · ' + web.week : ''))}<section class="panel calm week${web.late || fb.late || ef.late || mp.late ? ' late' : ''}" aria-label="This week">
-      ${web.tiles || donated ? `<div class="tiles">${web.tiles}${donated}</div>` : ''}${web.body}${mp.body}${poc.body}${fb.body}${ef.body}</section>`;
+    ${group('This week' + (web.week ? ' · ' + web.week : ''))}<section class="panel calm week${web.late || fb.late || ef.late || mp.late || au.late ? ' late' : ''}" aria-label="This week">
+      ${web.tiles || donated ? `<div class="tiles">${web.tiles}${donated}</div>` : ''}${web.body}${au.body}${mp.body}${poc.body}${fb.body}${ef.body}</section>`;
     wireNow(box); wireFolds(box);
     box.onclick = async e => {
       const lead = e.target.closest('[data-lead-followup], [data-lead-cold]');

@@ -12,6 +12,8 @@
  *                       matches display names, so the code checks the address and that its domain passed DKIM or SPF.
  *   QBO_ADDRESS         QuickBooks receipt-forwarding address (optional; without it receipts only go to Drive)
  *   ALERT_TO            internal address for failure emails (optional; defaults to the account running the script)
+ *   HC_PING_URL         Healthchecks.io ping URL (optional): pinged after each run, /fail when a run or a receipt fails,
+ *                       so a stopped trigger is noticed (kits/automations). Counts only, never email content.
  */
 
 const LABEL_DONE = 'Receipts/Filed';
@@ -22,8 +24,29 @@ const MAX_THREADS = 20;
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const DONE_IDS_KEEP = 500;
 
-/** The hourly job. */
+/** The hourly job: files receipts, then sends the heartbeat (a run that throws pings /fail and still fails). */
 function fileReceipts() {
+  let failed;
+  try {
+    failed = fileAll_();
+  } catch (e) {
+    ping_(false, 'run failed');
+    throw e;
+  }
+  ping_(!failed, failed ? failed + ' receipt(s) not filed' : 'ok');
+}
+
+function ping_(ok, note) {
+  const url = (PropertiesService.getScriptProperties().getProperty('HC_PING_URL') || '').trim();
+  if (!/^https:\/\/hc-ping\.com\/[\w-]+(\/[\w-]+)?$/.test(url)) return;
+  try {
+    UrlFetchApp.fetch(ok ? url : url + '/fail', { method: 'post', payload: note, muteHttpExceptions: true });
+  } catch (e) {
+    console.error('receipt filer: heartbeat not sent');
+  }
+}
+
+function fileAll_() {
   const cfg = config_();
   const folder = DriveApp.getFolderById(cfg.folderId);
   const props = PropertiesService.getScriptProperties();
@@ -51,6 +74,7 @@ function fileReceipts() {
       `${failedLinks.join('\n')}\n\nThose threads are labelled ${LABEL_ERROR}; the cause is in the script's ` +
       `Executions log. Fix it, then remove the label to retry.`);
   }
+  return failedLinks.length;
 }
 
 /** Run once after setting the properties: checks them, makes the labels and the hourly trigger. */

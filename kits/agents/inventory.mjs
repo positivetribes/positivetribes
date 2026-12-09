@@ -34,7 +34,9 @@ function findConfigs(dir, acc = []) {
   try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return acc; }
   for (const e of entries) {
     if (e.isDirectory()) {
-      if (SKIP.has(e.name) || e.name.endsWith('-wt') || e.name.startsWith('.')) continue;
+      if (SKIP.has(e.name) || e.name.endsWith('-wt') || e.name.startsWith('.') || e.name === 'evals') continue;
+      // A git worktree (its .git is a file, not a folder) is a copy of a repo already counted; eval fixtures are fake apps.
+      try { if (statSync(join(dir, e.name, '.git')).isFile()) continue; } catch {}
       findConfigs(join(dir, e.name), acc);
     } else if (isConfig(e.name)) acc.push(join(dir, e.name));
   }

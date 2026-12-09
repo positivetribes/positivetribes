@@ -37,6 +37,11 @@ export const PLAYBOOK = {
       "description": "Log an email Eric just sent to a client or prospect. Checks the Task Gmail logged in Salesforce is on the right record and moves it if not, closes the Task the email completes, adds a dated follow-up, records attachments in the hub and Drive, and updates the client's notes. Use when Eric says /log-sent, \"sent\", \"email…"
     },
     {
+      "name": "repro",
+      "args": "<client-slug> <item-id> | <app> \\\"<report text>\\\"",
+      "description": "Reproduce a bug report before fixing it. Reads a client's hub \"problem\" item (or a report Eric pastes), has the bug-repro agent run the app locally on fake data in its own worktree, write a test that fails because of the bug and, if it is small, a fix; then checks that work and brings Eric the verdict, the evidence, a…"
+    },
+    {
       "name": "verify",
       "args": "[app] [what to check: a hub item, a report, a screenshot, or the current change]",
       "description": "Verify an app change or a bug report by running the app for real, not by reading code. Starts the app locally on fake data, signs in as test people, opens every screen in the app's feature map and reports page errors, failed API calls and wrong or leaked text; then reproduces the specific report or checks the specific…"
@@ -52,6 +57,11 @@ export const PLAYBOOK = {
       "title": "Security and infra agents",
       "summary": "Read-only Claude Code subagents that review security and keep track of infrastructure across all of ~/Projects. Plan and progress (keep it current as phases land): https://claude.ai/artifact/YaBtwab194X9VxgJaCMBFK",
       "path": "kits/agents/"
+    },
+    {
+      "title": "Automations kit",
+      "summary": "How Positive Tribes runs its automations so they stay trustworthy, secure and worth their cost. Every automation (Worker cron, scheduled Claude task, cloud routine, Apps Script, server or Mac timer, CI workflow, hook, agent, skill) is in one registry, has a trust level, is watched by a heartbeat if nobody watches it r…",
+      "path": "kits/automations/"
     },
     {
       "title": "Hard checks kit",
@@ -84,6 +94,11 @@ export const PLAYBOOK = {
       "path": "kits/proposal-header-footer.md"
     },
     {
+      "title": "Receipt filer kit",
+      "summary": "Files expense receipts without anyone touching them: every hour a Google Apps Script finds receipt emails from allowed senders, saves each PDF to a Drive folder (or a PDF of the email when it has none, such as a coffee-shop receipt), sends the PDFs to QuickBooks Online's receipt address, and labels the thread Receipts…",
+      "path": "kits/receipt-filer/"
+    },
+    {
       "title": "Gym check-in connector: Redpoint HQ (design, discovery stage)",
       "summary": "Status: discovery as of 2026-12-03. Sandbox access held; no code, and no live gym key. First intended use is a client's session scheduler at a partner climbing gym. This doc is the start of a reusable kit for any client whose programs run at Redpoint gyms. Client-specific notes stay in that client's private project no…",
       "path": "kits/redpoint-connector.md"
@@ -97,6 +112,11 @@ export const PLAYBOOK = {
       "title": "Showcase kit: \"what have you built?\" in 5 minutes",
       "summary": "When a prospect asks to see work for other nonprofits, send a PDF made from one source page instead of writing it from scratch. First used for WHES, 2026-11-12 (Kathy Goss asked on the call).",
       "path": "kits/showcase/"
+    },
+    {
+      "title": "Starter template",
+      "summary": "A new client app that starts with Positive Tribes' rules already built in: Access sign-in verified in the Worker, client isolation enforced by one query helper, roles checked on the server, input limits, same-origin state changes, security headers, escaped output, email only from production, no personal data in logs,…",
+      "path": "kits/starter/"
     },
     {
       "title": "Technical Architect kit",

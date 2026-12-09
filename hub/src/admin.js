@@ -21,6 +21,7 @@ import { loadMap } from './map.js';
 import { runMapDigest, latestMapDigest } from './mapdigest.js';
 import { feedbackOverview } from './feedback.js';
 import { emailFilingOverview } from './emailfix.js';
+import { automationsOverview } from './automations.js';
 import { pocUsage } from './pocusage.js';
 import { PLAYBOOK } from './playbook-data.js';
 import { pushAdmin } from './push.js';
@@ -930,7 +931,9 @@ export async function handleAdmin(request, env, url, who) {
       const emailFiling = await emailFilingOverview(db).catch(error => { console.error('admin_email_filing_failed', error.message); return null; });
       // PoC use (src/pocusage.js): live from each PoC Worker over a service binding. A broken read never hides Today.
       const pocs = await pocUsage(env).catch(error => { console.error('admin_poc_usage_failed', error.message); return []; });
-      return json({ ...view, testing, needsReply, estimates, donated, web, mapDigest, answers, feedback, emailFiling, pocs, salesforce: salesforceStatus, lastSync: lastSync || null, inboxCount: inbox.items.length, carePending, user: who.email });
+      // Automations (src/automations.js): the hub's own jobs and every Healthchecks check. A broken read never hides Today.
+      const automations = await automationsOverview(env).catch(error => { console.error('admin_automations_failed', error.message); return null; });
+      return json({ ...view, testing, needsReply, estimates, donated, web, mapDigest, answers, feedback, emailFiling, automations, pocs, salesforce: salesforceStatus, lastSync: lastSync || null, inboxCount: inbox.items.length, carePending, user: who.email });
     }
 
     if (route === 'GET /api/admin/inbox') return json({ ...await loadInbox(env, db, today, await hubBacklogs(env)), patch: env.DB ? await patchInbox(env.DB) : null });
