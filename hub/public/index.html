@@ -173,6 +173,7 @@ nav.tabs a[aria-current=page]{color:var(--ink);border-color:var(--client)}
 .status-line>summary .ok-dot{width:10px;height:10px;border-radius:50%;background:#2e8b57;flex:none}
 .support-line{margin:4px 2px 0}
 .support-line a{color:inherit;text-underline-offset:2px}
+.uat .what a{color:inherit;font-weight:600;text-underline-offset:2px}
 .status-line>summary .more{margin-left:auto;font-size:14px;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
 .status-line[open]>summary .more{display:none}
 .status-line .docs{margin-top:10px}
@@ -2615,7 +2616,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const movable = !item.done && state.filter !== 'yours' && state.view !== 'waiting';
     const left = !item.done && item.due_date ? daysUntil(item.due_date) : null;
     const duePill = left !== null && h('span', { class: 'pill due' + (left < 0 ? ' late' : '') }, left < 0 ? 'Overdue · ' + shortDate(item.due_date) : left === 0 ? 'Due today' : 'Due ' + shortDate(item.due_date));
-    const date = shortDate(item.created_at.slice(0, 10));
+    const date = shortDate(mtDay(item.created_at));
     // Long answers show a few lines first; the rest is one click away.
     const long = item.answer && (item.answer.length > 320 || item.answer.split('\n').length > 4);
     const answerText = item.answer && h('p', { class: long ? 'clamp' : '' }, item.answer);
@@ -2674,15 +2675,17 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const brokenForm = state.broken === item.id && h('form', { class: 'stack broken-form', onsubmit: async e => {
       e.preventDefault();
       const box = $('broken-' + item.id), note = box.value.trim();
-      if (!note) { box.focus(); showError('Say what still goes wrong, so we know what to look at.'); return; }
-      showError('');
-      try { const data = await api(base() + '/items/' + item.id + '/still-broken', post({ note })); state.items = data.items; state.broken = null; render(); }
-      catch (err) { showError(err.message); }
+      const say = m => { const el = $('broken-err-' + item.id); el.textContent = m; el.hidden = !m; };
+      if (!note) { say('Say what still goes wrong, so we know what to look at.'); box.focus(); return; }
+      say('');
+      try { const data = await api(base() + '/items/' + item.id + '/still-broken', post({ note })); state.items = data.items; state.broken = null; render(); const b = $('act-' + item.id); if (b) b.focus(); }
+      catch (err) { say(err.message); box.focus(); }
     } },
       h('label', { for: 'broken-' + item.id }, 'What still goes wrong?'),
-      h('textarea', { id: 'broken-' + item.id, rows: 3, maxlength: 600, placeholder: 'What you did, and what happened' }),
+      h('textarea', { id: 'broken-' + item.id, rows: 3, maxlength: 600, required: true, 'aria-describedby': 'broken-err-' + item.id, placeholder: 'What you did, and what happened' }),
+      h('p', { class: 'error', id: 'broken-err-' + item.id, role: 'alert', hidden: true }),
       h('div', { class: 'actions' }, h('button', { class: 'btn small', type: 'submit' }, 'Send it back to Positive Tribes'),
-        h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.broken = null; render(); } }, 'Cancel')));
+        h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.broken = null; render(); const b = $('broken-btn-' + item.id); if (b) b.focus(); } }, 'Cancel')));
     const more = !item.done || isPt ? h('details', { class: 'more-actions', ...(state.moreOpen === item.id ? { open: true } : {}), ontoggle: e => { if (e.target.open) state.moreOpen = item.id; else if (state.moreOpen === item.id) state.moreOpen = null; } },
       h('summary', {}, 'More options'),
       h('div', { class: 'stack' },
@@ -2731,8 +2734,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         ? (retester(item) && retester(item) === item.added_by ? ['reported ', nowrap(date)] : ['reported by ' + (item.added_by || 'someone') + ', ', nowrap(date)])
         : (item.kind === 'question' ? 'asked by ' : 'added by ') + (item.added_by || 'someone') + ', ' + date),
       retesting ? h('div', { class: 'actions' },
-        h('button', { class: 'btn small', type: 'button', onclick: () => act(base() + '/items/' + item.id, patch({ done: true })) }, 'It works, close it'),
-        state.broken !== item.id && h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.broken = item.id; render(); const f = $('broken-' + item.id); if (f) f.focus(); } }, 'Still broken'),
+        h('button', { class: 'btn small' + (isPt && retester(item) ? ' ghost' : ''), type: 'button', onclick: () => act(base() + '/items/' + item.id, patch({ done: true })) }, 'It works, close it'),
+        state.broken !== item.id && h('button', { class: 'btn ghost small', type: 'button', id: 'broken-btn-' + item.id, onclick: () => { state.broken = item.id; render(); const f = $('broken-' + item.id); if (f) f.focus(); } }, 'Still broken'),
         picker)
       : h('div', { class: 'actions' },
         editButton('btn small' + (picking ? ' ghost' : '')),
