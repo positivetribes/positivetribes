@@ -39,7 +39,7 @@ Crons never run locally. Check those on a pull request preview or in production 
 | Feature | Where | How to reach | Code |
 |---|---|---|---|
 | Top bar | top of every page | always there | `public/index.html` header (`#idea-btn`, `#bell`, `#who`, `#theme`) |
-| Bell (notifications) | bell icon, top right | click `#bell`; panel `#bell-panel`; Clear / Clear all (pt); Email me (client people); Phone alerts footer (pt) | `bell` code in `public/index.html`, `src/notifications.js`, `src/push.js` |
+| Bell (notifications) | bell icon, top right | click `#bell`; panel `#bell-panel`; each item row has "#N · Kind · from → to" (`stateLine`); Clear / Clear all (pt); Email me (client people); Phone alerts footer (pt) | `bell` code in `public/index.html`, `src/notifications.js`, `src/itemstate.js`, `src/push.js` |
 | Improve this hub (ideas) | lightbulb, top bar | click `#idea-btn` → `#/<slug>/ideas` or `#/command/ideas` | `ideas` in `public/index.html` |
 | Light/dark | moon/sun button | click `#theme` | localStorage `hub-theme` |
 | Client switch | admin bar, `#switch` (pt, or a person with 2+ clients) | pick a client, or "Positive Tribes (command center)" | `renderBar` |

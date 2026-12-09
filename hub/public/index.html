@@ -78,6 +78,10 @@ p{margin:0}
 .bell-panel .bp-body{flex:1;min-width:0;overflow-wrap:anywhere}
 .bell-panel .bp-detail{margin:2px 0 0;color:var(--muted);font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .bell-panel .bp-meta{margin-top:2px;color:var(--muted);font-size:13px}
+.bell-panel .bp-state,.bell-panel .bp-meta{display:block}
+.bell-panel .bp-to{white-space:nowrap}
+.bell-panel .bp-state{margin-top:2px;font-size:14px;color:var(--ink)}
+.bell-panel .bp-state .bp-no{color:var(--muted)}
 .bell-panel .bp-actions{display:flex;justify-content:flex-end;padding:0 16px 8px;margin-top:-6px}
 .bell-panel .bp-pin{background:var(--soft)}
 .bell-panel .bp-empty{padding:20px 16px;color:var(--muted);margin:0}
@@ -3225,8 +3229,9 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         case 'live': return `${i.title} is live`;
         case 'shared': return `New ${DOC_WORD[i.detail] || 'document'} shared with you: ${q(i.title)}`;
         case 'idea_status': return `Positive Tribes replied to your hub idea ${q(i.title)}`;
-        case 'status': return i.detail === 'Built, ready to test' || i.detail === 'Fixed, ready to retest' ? `${q(i.title)} is ready for you to test`
-          : /^Still broken/.test(i.detail) ? `${who} says ${q(i.title)} is still broken` : `${q(i.title)} is now: ${i.detail}`;
+        case 'status': return (i.detail === 'Built, ready to test' || i.detail === 'Fixed, ready to retest') && !i.ptRetests ? `${q(i.title)} is ready for you to test`
+          : /^Still broken/.test(i.detail) ? `${who} says ${q(i.title)} is still broken`
+          : i.state && i.state.from ? `${who} updated ${q(i.title)}` : `${q(i.title)} is now: ${(i.state && stateWord(i, i.state.to, false)) || i.detail}`;
         case 'triaged': return `${who} sorted your request ${q(i.title)}`;
         case 'confirmed': return `${who} confirmed ${q(i.title)}`;
         case 'declined': return `${who} chose not to go ahead with ${q(i.title)}`;
@@ -3253,7 +3258,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         added: i.kind === 'idea' ? `suggested a hub idea ${q(i.title)}` : i.kind === 'question' ? `asked ${q(i.title)}` : `added a ${KIND_WORD[i.kind] || 'item'} ${q(i.title)}`,
         answered: `answered ${q(i.title)}`, done: `marked ${q(i.title)} ${done(i)}`, reopened: `reopened ${q(i.title)}`,
         signed_off: `signed off ${i.title}`, edited: `edited ${q(i.title)}`, tier: `changed the priority of ${q(i.title)}`,
-        phase: `moved ${q(i.title)}`, status: /^Still broken/.test(i.detail || '') ? `says ${q(i.title)} is still broken` : `set ${q(i.title)} to ${i.detail}`, deleted: `deleted ${q(i.title)}`,
+        phase: `moved ${q(i.title)}`, status: /^Still broken/.test(i.detail || '') ? `says ${q(i.title)} is still broken` : i.state && i.state.from ? `updated ${q(i.title)}` : `set ${q(i.title)} to ${i.detail}`, deleted: `deleted ${q(i.title)}`,
         triaged: `sorted the care request ${q(i.title)}`, confirmed: `confirmed ${q(i.title)}`, declined: `chose not to go ahead with ${q(i.title)}`,
         shipped: `shipped ${q(i.title)}`, cancelled: `cancelled ${q(i.title)}`,
         care_question: `asked the client about ${q(i.title)}`, care_answered: `answered the question on ${q(i.title)}`,
@@ -3280,6 +3285,32 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       if (isOpen()) drawPanel();
     }
 
+    // The item each row is about and what it was and went to: "#256 · Test problem · Reported → Fixed, ready to retest"
+    // (src/itemstate.js). A row that changed nothing shows where the item is now. Clients get their own words for
+    // "built", the same as the card's pill.
+    const STATE_WORDS = {
+      change: { new: 'New', planned: 'Planned', built: 'Built, ready to test', declined: 'Not doing', closed: 'Closed' },
+      problem: { new: 'Reported', planned: 'Fixing', built: 'Fixed, ready to retest', declined: 'Not fixing', closed: 'Closed' },
+      question: { open: 'Unanswered', answered: 'Answered', closed: 'Closed' },
+      request: { open: 'Open', closed: 'Closed' }
+    };
+    // The card's words: a wishlist change is "On the wishlist" when planned; a client sees "Ready to retest" / "Ready to
+    // test" for built, or "Fixed" for a problem Positive Tribes reported (we retest it, DESIGN.md "Whose move").
+    function stateWord(i, key, pt) {
+      const kind = i.itemKind || i.kind;
+      if (kind === 'change' && key === 'planned' && i.wish) return 'On the wishlist';
+      if (!pt && key === 'built') return kind === 'problem' ? (i.ptRetests ? 'Fixed' : 'Ready to retest') : 'Ready to test';
+      return (STATE_WORDS[kind] || STATE_WORDS.request)[key] || '';
+    }
+    function stateLine(i, pt) {
+      if (!i.number) return null;
+      const kind = i.itemKind || i.kind, st = i.state || {};
+      const to = stateWord(i, st.to, pt), from = st.from && stateWord(i, st.from, pt), now = st.now && stateWord(i, st.now, pt);
+      return h('span', { class: 'bp-state' }, h('span', { class: 'bp-no' }, '#' + i.number + ' \u00b7 ' + (KIND_ONE[kind] || 'Item') + (to ? ' \u00b7 ' : '')),
+        from && from !== to ? [from + ' ', h('span', { class: 'visually-hidden' }, 'changed to '), h('span', { class: 'bp-to' }, h('span', { 'aria-hidden': 'true' }, '\u2192 '), h('b', {}, to))] : to || null,
+        now && now !== to ? h('span', { class: 'bp-no' }, ' \u00b7 now ' + now) : null);
+    }
+
     function drawPanel() {
       const p = panel();
       if (!data) { p.replaceChildren(h('p', { class: 'bp-empty' }, 'Loading…')); return; }
@@ -3295,8 +3326,9 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
             h('span', { class: 'bp-dot', 'aria-hidden': 'true' }),
             h('span', { class: 'bp-body' },
               h('span', { class: 'bp-text' }, unread && !pt ? h('span', { class: 'visually-hidden' }, 'Unread: ') : null, text),
-              detail ? h('p', { class: 'bp-detail' }, detail) : null,
-              h('div', { class: 'bp-meta' }, meta))),
+              stateLine(i, pt),
+              detail ? h('span', { class: 'bp-detail' }, detail) : null,
+              h('span', { class: 'bp-meta' }, meta))),
           pt ? h('div', { class: 'bp-actions' }, h('button', { class: 'bp-link', type: 'button', onclick: () => clearInbox([i]) }, 'Clear')) : null);
       };
       const reminders = pt ? [] : data.reminders.map(r => h('li', { class: 'bp-pin' },

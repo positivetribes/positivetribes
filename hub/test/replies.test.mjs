@@ -24,6 +24,7 @@ function setup(seed = '') {
   `);
   migrate(sqlite, '0052_item_replies.sql');
   migrate(sqlite, '0053_estimate_picks.sql');
+  migrate(sqlite, '0054_item_states.sql');
   const env = { DB: db, HUB_DEV: '1', ASSETS: { fetch: () => new Response('asset') } };
   const call = (who, path, method = 'GET', payload, headers = {}) => worker.fetch(new Request('http://localhost' + path, {
     method,
