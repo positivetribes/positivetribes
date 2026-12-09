@@ -124,6 +124,11 @@ export const PLAYBOOK = {
       "path": "kits/tech-architect/"
     },
     {
+      "title": "Acceptance test (UAT) scripts",
+      "summary": "How every client's acceptance tests are written, for any project. The client runs them alone, ticks each step, and reports problems in their hub. The requirements file (kits/requirements.md) says what each phase must cover; this kit says how the script looks.",
+      "path": "kits/uat-script.md"
+    },
+    {
       "title": "Verify kit",
       "summary": "Lets an agent check its own work by running the app for real: start it locally on fake data, sign in as test people, open every screen and click through the change, instead of reading the code and guessing. Eric stops being the person who finds out whether a change works. Idea from Lauren Tan's talk on trusting coding…",
       "path": "kits/verify/"

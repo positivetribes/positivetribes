@@ -26,7 +26,7 @@ A reusable design authority for every project: the `design-director` agent judge
 
 ## When it runs
 
-Direction before building new UI; Review before merging a UI change, before a client sees a PoC or release, and at each phase end. Rule in `~/.claude/CLAUDE.md`.
+Direction before building new UI; Review before merging a UI change that adds something new to the screen (a screen, panel or flow; layout, spacing, type or colour; a new component or a new use of one; meaning-carrying wording), before a client sees a PoC or release, and at each phase end. A change that only reuses a pattern already passed (the PR names it), a fix that restores the intended look, a copy fix or an invisible change skips the per-change review; the phase-end review covers them together. When unsure, review. Rule in `~/.claude/CLAUDE.md` (scope set 2026-12-09).
 
 ## Keeping it sharp
 
