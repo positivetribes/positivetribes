@@ -31,6 +31,12 @@ and reports open checks, value and promotion candidates.
 date recorded in `registry.json` (`notes`). A serious miss moves it back down at once. Every entry has a `review_by` date
 (quarterly by default); a passed date is an open check.
 
+**Patch keeps its own, stricter ladder.** Patch's triage (care requests) is trusted per kind of decision, as built in the
+hub: 0 Shadow, 1 Suggest, 2 Auto with undo, 3. Promotion needs 30 decisions, 95% agreement over the last 30, no serious
+miss in 60 days and 2 clients, and is capped at Suggest in code: levels 2 and 3 were shelved on 2026-11-10 at today's
+volume. The 20-run bar above never applies to Patch. Design: the Tribe Hub Care Plan page; what's built: `hub/CLAUDE.md`
+(Patch triage).
+
 ## Rules the registry enforces
 
 - **Undeclared / missing:** anything found on disk with no policy, or a policy with nothing on disk (retire it with `"retired": true`).
