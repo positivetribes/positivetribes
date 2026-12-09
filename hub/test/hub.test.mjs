@@ -7,7 +7,7 @@ import { localDay } from '../src/admin.js';
 
 function setup() {
   const { sqlite, db } = database();
-  for (const file of ['0001_init.sql', '0002_legacy_ids.sql', '0003_releases.sql', '0004_release_url.sql', '0005_release_script.sql', '0006_release_window.sql', '0007_project_live_url.sql', '0008_documents.sql', '0009_hub_ideas.sql', '0010_hub_idea_images.sql', '0011_documents_for_everyone.sql', '0012_notifications.sql', '0013_notification_clear.sql', '0014_last_seen.sql', '0015_care_plans.sql', '0016_patch_triage.sql', '0017_document_date.sql', '0018_client_salesforce_url.sql', '0019_project_has_prototype.sql', '0020_client_logo.sql', '0021_client_logo_soberaf.sql', '0022_project_next_note.sql', '0023_item_status.sql', '0024_patch_replies.sql', '0025_item_releases.sql', '0026_change_estimates.sql', '0027_donated_changes.sql', '0028_estimate_lines.sql', '0029_agreement_ref.sql', '0031_item_proposal.sql', '0033_timeline.sql', '0037_item_images.sql', '0038_requirements.sql', '0041_item_asks_back.sql', '0043_client_email.sql', '0044_client_photos.sql', '0045_item_files.sql', '0046_rotating_banners.sql', '0052_item_replies.sql', '0053_estimate_picks.sql']) sqlite.exec(readFileSync(new URL('../migrations/' + file, import.meta.url), 'utf8'));
+  for (const file of ['0001_init.sql', '0002_legacy_ids.sql', '0003_releases.sql', '0004_release_url.sql', '0005_release_script.sql', '0006_release_window.sql', '0007_project_live_url.sql', '0008_documents.sql', '0009_hub_ideas.sql', '0010_hub_idea_images.sql', '0011_documents_for_everyone.sql', '0012_notifications.sql', '0013_notification_clear.sql', '0014_last_seen.sql', '0015_care_plans.sql', '0016_patch_triage.sql', '0017_document_date.sql', '0018_client_salesforce_url.sql', '0019_project_has_prototype.sql', '0020_client_logo.sql', '0021_client_logo_soberaf.sql', '0022_project_next_note.sql', '0023_item_status.sql', '0024_patch_replies.sql', '0025_item_releases.sql', '0026_change_estimates.sql', '0027_donated_changes.sql', '0028_estimate_lines.sql', '0029_agreement_ref.sql', '0031_item_proposal.sql', '0033_timeline.sql', '0037_item_images.sql', '0038_requirements.sql', '0041_item_asks_back.sql', '0043_client_email.sql', '0044_client_photos.sql', '0045_item_files.sql', '0046_rotating_banners.sql', '0052_item_replies.sql', '0053_estimate_picks.sql', '0054_item_states.sql']) sqlite.exec(readFileSync(new URL('../migrations/' + file, import.meta.url), 'utf8'));
   sqlite.exec(`
     INSERT INTO clients (slug, name) VALUES ('uep', 'UEP'), ('safe', 'Sober AF');
     INSERT INTO projects (client_id, slug, name) VALUES (1, 'scheduler', 'Scheduler'), (1, 'fundraising', 'Fundraising'), (2, 'chapters', 'Chapters');
@@ -536,4 +536,25 @@ test('an answer that asks something back keeps the question waiting until the cl
   await pt({ asks_back: true });
   await pt({ done: true });
   assert.equal(flag(), 0);
+});
+
+test('a problem says whether Positive Tribes reported it, so a fixed one waits on the client reporter only', async () => {
+  const { call, sqlite } = setup();
+  sqlite.exec("INSERT INTO users (email, name, role, client_id) VALUES ('mona@example.org', 'Mona Sample', 'staff', 1), ('pat@example.org', 'Pat Tribe', 'pt', NULL)");
+  await call('mona@example.org', '/api/c/uep/items', 'POST', { title: 'Copy link shows nothing', kind: 'problem', tier: 'must', project_id: 1 });
+  await call('pat@example.org', '/api/c/uep/items', 'POST', { title: 'Logo is blurry', kind: 'problem', tier: 'nice', project_id: 1 });
+  const items = (await (await call('mona@example.org', '/api/c/uep/items')).json()).items;
+  assert.equal(items.find(i => i.title === 'Copy link shows nothing').added_by_pt, false);
+  assert.equal(items.find(i => i.title === 'Logo is blurry').added_by_pt, true);
+});
+
+test("adding an item still logs its 'added' event against the item, with item_states' trigger in between", async () => {
+  const { call, sqlite } = setup();
+  sqlite.exec("INSERT INTO users (email, name, role, client_id) VALUES ('mona@example.org', 'Mona Sample', 'staff', 1)");
+  const res = await call('mona@example.org', '/api/c/uep/items', 'POST', { title: 'Rowid check', kind: 'problem', tier: 'must', project_id: 1 });
+  assert.equal(res.status, 201);
+  const item = sqlite.prepare("SELECT id FROM items WHERE title = 'Rowid check'").get();
+  const event = sqlite.prepare("SELECT item_id FROM events WHERE action = 'added' AND item_title = 'Rowid check'").get();
+  assert.equal(event.item_id, item.id);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM item_states WHERE item_id = ?').get(item.id).n, 1);
 });

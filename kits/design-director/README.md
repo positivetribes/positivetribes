@@ -21,7 +21,7 @@ A reusable design authority for every project: the `design-director` agent judge
 ## Use
 
 - `/design review https://example.org/` (or a local dev URL), `/design direction`, `/design spec <screen>`.
-- Just the screenshots: `node kits/design-director/render.mjs <url> --name home [--out dir] [--widths 390,1440] [--schemes light]`.
+- Just the screenshots: `node kits/design-director/render.mjs <url> --name home [--out dir] [--widths 390,1440] [--schemes light]` Add `--open '<selector>'` to open folded `<details>`, or `--click '<selector>'` to click once before each shot (a bell panel, menu or sheet: `--click '#bell'`).
 - Install on a new machine: `ln -s ~/Projects/PositiveTribes/kits/agents/agents/design-director.md ~/.claude/agents/` and `ln -s ~/Projects/PositiveTribes/kits/design-director/skill ~/.claude/skills/design`.
 
 ## When it runs

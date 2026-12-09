@@ -9,6 +9,7 @@ import { TIERS, BOOST, COURTESY_MANY, planFor, ensureGrants, ledgerOf, balanceOf
 // One error class for the whole Worker, so a check that fails inside a shared helper (triage.js) answers 4xx here too.
 import { InputError } from './triage.js';
 import { CARD_QUIET } from './boards.js';
+import { changesSince, stateOf, stateSpan } from './itemstate.js';
 import { addBusinessHours, formatMT, parseUtc, SUPPORT } from './businesshours.js';
 import { patchAdmin, patchInbox, aiCost } from './patch.js';
 import { replyAdmin } from './reply.js';
@@ -427,19 +428,24 @@ export const ownNamesOf = env => (env.BACKLOG_OWN_NAMES || 'eric').toLowerCase()
 export const isOwn = (actor, own) => own.includes(String(actor || '').trim().split(/\s+/)[0].toLowerCase());
 
 // A client whose events cannot be read just now never hides the others.
-async function backlogEvents(env, backlog, since) {
+export async function backlogEvents(env, backlog, since) {
   const db = env.DB;
   if (!db) return { status: 'off', events: [] };
   try {
     const { results } = await db.prepare(
-      `SELECT e.id, e.item_id, e.action, e.item_title, e.item_kind, e.detail, COALESCE(NULLIF(e.actor_name, ''), e.actor_email) AS actor, e.at
+      `SELECT e.id, e.item_id, e.action, e.item_title, e.item_kind, e.detail, COALESCE(NULLIF(e.actor_name, ''), e.actor_email) AS actor, e.at, c.id AS cid,
+              it.id AS it_id, it.legacy_id AS it_legacy, it.kind AS it_kind, it.status AS it_status, it.done AS it_done, (it.answer <> '') AS it_answered,
+              it.tier AS it_tier, EXISTS (SELECT 1 FROM users pu2 WHERE pu2.role = 'pt' AND pu2.name = it.added_by) AS it_pt
        FROM events e JOIN clients c ON c.id = e.client_id
+       LEFT JOIN items it ON it.id = e.item_id AND it.client_id = e.client_id AND e.item_kind IN ('question', 'change', 'problem', 'request')
        WHERE c.slug = ? AND e.at >= ?
          -- Positive Tribes' own changes, and what the database logs by itself (no email), are not news to Eric.
          AND e.actor_email != '' AND e.actor_email NOT IN (SELECT email FROM users WHERE role = 'pt')
        ORDER BY e.id`
     ).bind(backlog.hub, since).all();
-    return { status: 'ok', events: results };
+    // What each item was and went to since then (src/itemstate.js), for the "Reported → Fixed, ready to retest" line.
+    const states = results.length ? await changesSince(db, results[0].cid, since) : new Map();
+    return { status: 'ok', events: results, states };
   } catch (error) {
     if (/no such table/i.test(error.message)) return { status: 'not_ready', events: [] };
     console.error('admin_backlog_failed', backlog.key, error.message);
@@ -480,13 +486,19 @@ export function buildInbox(backlogs, results, cleared, ownNames) {
         at: e.at.replace(' ', 'T') + (e.at.endsWith('Z') ? '' : 'Z'),
         url: e.item_kind === 'idea' ? '#/command/ideas' : e.item_kind === 'card' ? `#/${b.hub}/plan` : e.action === 'deleted' || !e.item_id || e.item_kind === 'release' ? b.url : `#/${b.hub}/backlog/${e.item_id}`,
         eventIds: [...earlier?.eventIds || [], e.id],
+        // The item's number, and what it was before the first event Eric hasn't seen and what it is now.
+        // The item's number, and what this row's events changed it from and to (not Positive Tribes' own moves; those
+        // show as "now ..." when the item has moved since).
+        ...e.it_id ? { number: e.it_legacy || e.it_id, itemKind: e.it_kind, wish: e.it_kind === 'change' && e.it_tier !== 'must', ptRetests: Boolean(e.it_pt),
+          state: stateSpan(results[n].states?.get(e.it_id), stateOf({ kind: e.it_kind, status: e.it_status, done: e.it_done, answered: e.it_answered }), [...earlier?.evs || [], { at: e.at, action: e.action }]) } : {},
+        evs: [...earlier?.evs || [], { at: e.at, action: e.action }],
         // An item added and then changed before Eric looked still reads as new.
         added: earlier?.added || e.action === 'added',
         // A question answered (or marked answered) before Eric looked, with the answer's first words.
         answered: e.item_kind === 'question' && ['answered', 'done'].includes(e.action) ? { by: e.actor, text: e.action === 'answered' ? e.detail : earlier?.answered?.text || '' } : earlier?.answered || null
       });
     }
-    items.push(...rows.values());
+    items.push(...[...rows.values()].map(({ evs, ...row }) => row));
     return { key: b.key, name: b.name, url: b.url, hub: b.hub, accountId: b.accountId, status, unread: rows.size };
   });
   return { backlogs: summary, items: items.sort((x, y) => y.at.localeCompare(x.at)) };
