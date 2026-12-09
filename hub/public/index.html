@@ -2681,7 +2681,9 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       || Boolean(settleReply(item)) || state.estimating === item.id;
     // A fixed problem's retester (its reporter, or Positive Tribes) answers it in one tap: it works (close it), or it's
     // still broken (back to Positive Tribes with a note, src/stillbroken.js). Edit goes quiet, into More options.
-    const retesting = retest(item) && !locked && !state.preview && (isPt || reportedBy(item, firstName()));
+    // In "Preview as", they show switched off for the person who really gets them, like an estimate's buttons.
+    const retesting = retest(item) && !locked && (isPt || reportedBy(item, firstName()));
+    const retestOff = state.preview ? { disabled: true, title: 'Preview only' } : {};
     const editButton = cls => h('button', { class: cls, type: 'button', id: 'act-' + item.id, onclick: () => { state.editing = item.id; state.editMode = item.kind === 'question' && !item.done ? 'answer' : 'all'; state.moreOpen = null; state.conflict = null; render(); const f = $('e-reply'); if (f) f.focus(); } }, item.kind === 'question' && !item.done ? ((item.replies || []).length ? 'Reply' : 'Answer') : isPt && item.kind === 'change' && !item.answer ? 'Reply' : 'Edit');
     const brokenForm = state.broken === item.id && h('form', { class: 'stack broken-form', onsubmit: async e => {
       e.preventDefault();
@@ -2745,8 +2747,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         ? (retester(item) && retester(item) === item.added_by ? ['reported ', nowrap(date)] : ['reported by ' + (item.added_by || 'someone') + ', ', nowrap(date)])
         : (item.kind === 'question' ? 'asked by ' : 'added by ') + (item.added_by || 'someone') + ', ' + date),
       retesting ? h('div', { class: 'actions' },
-        h('button', { class: 'btn small' + (isPt && retester(item) ? ' ghost' : ''), type: 'button', onclick: () => act(base() + '/items/' + item.id, patch({ done: true })) }, 'It works, close it'),
-        state.broken !== item.id && h('button', { class: 'btn ghost small', type: 'button', id: 'broken-btn-' + item.id, onclick: () => { state.broken = item.id; render(); const f = $('broken-' + item.id); if (f) f.focus(); } }, 'Still broken'),
+        h('button', { class: 'btn small' + (isPt && retester(item) ? ' ghost' : ''), type: 'button', ...retestOff, onclick: () => act(base() + '/items/' + item.id, patch({ done: true })) }, 'It works, close it'),
+        state.broken !== item.id && h('button', { class: 'btn ghost small', type: 'button', id: 'broken-btn-' + item.id, ...retestOff, onclick: () => { state.broken = item.id; render(); const f = $('broken-' + item.id); if (f) f.focus(); } }, 'Still broken'),
         picker)
       : h('div', { class: 'actions' },
         editButton('btn small' + (picking ? ' ghost' : '')),
