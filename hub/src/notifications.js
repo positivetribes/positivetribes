@@ -67,7 +67,7 @@ export async function listForClient(db, viewer, client, today = new Date().toISO
   const items = shown.map(e => ({
     id: e.id, action: e.action, kind: e.item_kind, title: e.item_title, detail: e.detail, actor: e.actor,
     fromPt: Boolean(e.from_pt), at: iso(e.at), read: Boolean(e.read), url: linkOf(client.slug, e),
-    ...e.it_id ? { number: e.it_legacy || e.it_id, itemKind: e.it_kind, wish: e.it_kind === 'change' && e.it_tier !== 'must', ptRetests: Boolean(e.it_pt), state: stateSpan(changes.get(e.it_id), stateOf({ kind: e.it_kind, status: e.it_status, done: e.it_done, answered: e.it_answered }), [e.at]) } : {}
+    ...e.it_id ? { number: e.it_legacy || e.it_id, itemKind: e.it_kind, wish: e.it_kind === 'change' && e.it_tier !== 'must', ptRetests: Boolean(e.it_pt), state: stateSpan(changes.get(e.it_id), stateOf({ kind: e.it_kind, status: e.it_status, done: e.it_done, answered: e.it_answered }), [{ at: e.at, action: e.action }]) } : {}
   }));
   return { unread: items.filter(i => !i.read).length, items, reminders: await remindersFor(db, client, today) };
 }

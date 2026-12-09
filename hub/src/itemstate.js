@@ -23,18 +23,28 @@ export const STATE_WINDOW = 1;
 // What a bell row's events changed (Eric, 2026-12-08; design review: only what those events did, so a client's row
 // never shows Positive Tribes' own move as theirs). changes: one item's item_states rows, oldest first; ats: the
 // row's event times (one for a client's bell, every folded event for Positive Tribes' bell).
-// Returns { from, to, now }: `from` is '' when the events changed nothing (show `to` alone); `now` is the state today
-// when the item has moved since, else ''.
-export function stateSpan(changes, current, ats) {
-  const near = c => ats.some(at => c.at >= shift(at, -STATE_WINDOW) && c.at <= shift(at, STATE_WINDOW));
+// Returns { from, to, now, still }: `from` is '' when the events changed nothing (show `to` alone); `now` is the state
+// today when the item has moved since, else ''; `still` is true when the events are known to have left the state as it
+// was (the bell says "still Closed", Eric 2026-12-08, so an edit doesn't read as the person closing it).
+// events: [{ at, action }], the row's events.
+export function stateSpan(changes, current, events) {
+  const near = c => events.some(e => c.at >= shift(e.at, -STATE_WINDOW) && c.at <= shift(e.at, STATE_WINDOW));
   const mine = (changes || []).filter(near);
-  if (!mine.length) return { from: '', to: current, now: '' };
+  if (!mine.length) return { from: '', to: current, now: '', still: events.every(knownSame) };
   const to = mine.at(-1).state_to;
   // The item's creation has no "from"; a change right after it still has one.
   const from = (mine.find(c => c.state_from) || {}).state_from || '';
   const now = current && current !== to ? current : '';
-  return from && from !== to ? { from, to, now } : { from: '', to, now };
+  return from && from !== to ? { from, to, now, still: false } : { from: '', to, now, still: false };
 }
+
+// item_states started on hub-db at this time (migration 0054). An event since then with no change logged near it
+// changed nothing; before it there's no history, so only an action that can't change the state by itself counts.
+export const HISTORY_FROM = '2026-12-09 03:27:31';
+// Never after a priority change: priority switches a planned change's word between Planned and On the wishlist
+// (design review 2026-12-08), though its stored state stays planned.
+const NEVER_STATE = new Set(['edited', 'phase']);
+const knownSame = e => e.action !== 'tier' && (e.at >= HISTORY_FROM || NEVER_STATE.has(e.action));
 
 // Each item's changes since `since`, oldest first; empty (never an error) on a database without the table yet.
 export async function changesSince(db, clientId, since) {
