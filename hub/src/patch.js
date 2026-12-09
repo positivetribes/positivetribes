@@ -78,9 +78,14 @@ const SCREEN = [
   ['permissions', /\b(permission|roles?\b|access\b|admin(istrator)?\b|who can (see|view|edit)|visibility|private)/i],
   ['payments', /\b(payments?|pay\b|paid|card\b|credit card|debit|stripe|paypal|venmo|bank|invoice|billing|refund|checkout)/i],
   ['donations', /\b(donat(e|ion|ions|ing)|gift aid|pledge)/i],
-  ['health data', /\b(health|medical|diagnos|medication|prescription|hipaa|therapy|treatment|clinic|patient|symptom)/i],
+  ['health data', /\b(health|medical|diagnos|medication|medicine|prescription|hipaa|therapy|therap|treatment|clinic|patient|symptom|doctor|nurse|hospital|injur|disab|wheelchair|mobility aid|allerg|seizure|tremor|parkinson|dementia|alzheimer|diabet|cancer|stroke|surgery|recovery|relapse|sobriety|addiction|overdose|mental health|depress|anxiety|emergency contact|caregiver|care partner)/i],
   ['personal data', /\b(ssn|social security|date of birth|birth ?date|d\.?o\.?b\b|driver'?s licen[cs]e|passport|home address)/i]
 ];
+
+// A client whose tools hold health information (clients.no_ai_text = 1) never has its request text sent to the AI
+// service: the word screen above can miss health words and names, so for these clients it fails closed.
+export const NO_AI_CLIENT = 'health client';
+export const noAiClients = async db => new Set((await db.prepare('SELECT id FROM clients WHERE no_ai_text = 1').all()).results.map(r => r.id));
 
 export function screenRule1(...texts) {
   const all = texts.filter(Boolean).join('\n');
@@ -275,12 +280,13 @@ export async function runPatch(env, trigger) {
     const model = (await db.prepare("SELECT model FROM patch_models WHERE job = 'triage'").first())?.model;
     if (!model) throw new Error('no_triage_model');
     const levels = await levelsOf(db);
+    const noAi = await noAiClients(db);
     const deadline = Date.now() + RUN_BUDGET_MINUTES * 60_000;
     for (const r of await candidates(db)) {
       if (Date.now() > deadline) { note = 'Time budget reached; the rest wait for the next run.'; break; }
       totals.checked++;
       const rules = await rulesFor(db, r.client_id, r.rules_version);
-      const screen = screenRule1(r.project, r.title, r.details, r.question, r.answer).join(', ');
+      const screen = noAi.has(r.client_id) ? NO_AI_CLIENT : screenRule1(r.project, r.title, r.details, r.question, r.answer).join(', ');
       let result;
       if (screen) result = { usage: { input: 0, output: 0 }, error: SCREENED };
       else {
