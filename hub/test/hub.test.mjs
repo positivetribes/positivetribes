@@ -539,10 +539,11 @@ test('an answer that asks something back keeps the question waiting until the cl
 });
 
 test('a problem says whether Positive Tribes reported it, so a fixed one waits on the client reporter only', async () => {
-  const { call } = setup();
-  await call('molly@uep.org', '/api/c/uep/items', 'POST', { title: 'Copy link shows nothing', kind: 'problem', tier: 'must', project_id: 1 });
-  await call('eric@positivetribes.org', '/api/c/uep/items', 'POST', { title: 'Logo is blurry', kind: 'problem', tier: 'nice', project_id: 1 });
-  const items = (await (await call('molly@uep.org', '/api/c/uep/items')).json()).items;
+  const { call, sqlite } = setup();
+  sqlite.exec("INSERT INTO users (email, name, role, client_id) VALUES ('mona@example.org', 'Mona Sample', 'staff', 1), ('pat@example.org', 'Pat Tribe', 'pt', NULL)");
+  await call('mona@example.org', '/api/c/uep/items', 'POST', { title: 'Copy link shows nothing', kind: 'problem', tier: 'must', project_id: 1 });
+  await call('pat@example.org', '/api/c/uep/items', 'POST', { title: 'Logo is blurry', kind: 'problem', tier: 'nice', project_id: 1 });
+  const items = (await (await call('mona@example.org', '/api/c/uep/items')).json()).items;
   assert.equal(items.find(i => i.title === 'Copy link shows nothing').added_by_pt, false);
   assert.equal(items.find(i => i.title === 'Logo is blurry').added_by_pt, true);
 });

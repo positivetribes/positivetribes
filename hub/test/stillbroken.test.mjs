@@ -14,7 +14,7 @@ function setup() {
     INSERT INTO clients (slug, name) VALUES ('uep', 'UEP'), ('safe', 'Sober AF');
     INSERT INTO projects (client_id, slug, name) VALUES (1, 'scheduler', 'Scheduler'), (2, 'chapters', 'Chapters');
     INSERT INTO users (email, name, role, client_id) VALUES
-      ('mona@example.org', 'Mona Sample', 'ed', 1), ('eric@positivetribes.org', 'Eric', 'pt', NULL), ('dana@safe.org', 'Dana', 'ed', 2);
+      ('mona@example.org', 'Mona Sample', 'ed', 1), ('pat@example.org', 'Eric', 'pt', NULL), ('dana@example.net', 'Dana', 'ed', 2);
     INSERT INTO items (client_id, project_id, kind, title, details, owner, answer, tier, status, added_by, position) VALUES
       (1, 1, 'problem', 'Copy link shows no message', 'Nothing said Link copied.', 'Test 4, step 6', 'Fixed: the message shows on top now.', 'must', 'built', 'Mona Sample', 1),
       (1, 1, 'problem', 'Still being fixed', 'Broken.', '', '', 'must', 'planned', 'Mona Sample', 2),
@@ -46,7 +46,7 @@ test('still broken is only for an open fixed problem, with a note, on your own c
   assert.equal((await call('mona@example.org', '/api/c/uep/items/2/still-broken', { note: 'x' })).status, 409);
   assert.equal((await call('mona@example.org', '/api/c/uep/items/3/still-broken', { note: 'x' })).status, 400);
   assert.equal((await call('mona@example.org', '/api/c/uep/items/1/still-broken', { note: '   ' })).status, 400);
-  assert.equal((await call('dana@safe.org', '/api/c/uep/items/1/still-broken', { note: 'x' })).status, 404);
+  assert.equal((await call('dana@example.net', '/api/c/uep/items/1/still-broken', { note: 'x' })).status, 404);
   // Another client's item under your own slug, a note too long, a write from another site, and a form post are all refused.
   sqlite.exec("INSERT INTO items (client_id, project_id, kind, title, tier, status, added_by, position) VALUES (2, 2, 'problem', 'Theirs', 'must', 'built', 'Dana', 1)");
   const theirs = sqlite.prepare("SELECT id FROM items WHERE title = 'Theirs'").get().id;
