@@ -6,6 +6,8 @@
 //   node render.mjs <url> [--out <dir>] [--name <label>] [--widths 390,820,1440] [--schemes light,dark] [--wait 1200]
 //                   [--cookie-env NAME]   signed-in screens on a localhost dev server: NAME holds "cookie=value"
 //                   [--open "<css selector>"] open the matching <details> before the shots (a folded section's open state)
+//                   [--click "<css selector>"] click the first match before the shots (a panel, menu or sheet that
+//                                      only shows after a click, e.g. --click '#bell'); each shot starts from a fresh load
 //
 // Writes to <out> (default <kit>/reviews/<date>-<host>/, git-ignored):
 //   <name>-<width>-<scheme>-fold.png   first screen, what a visitor sees before scrolling
@@ -43,6 +45,7 @@ const widths = opt('widths', '390,820,1440').split(',').map(Number).filter(n => 
 const schemes = opt('schemes', 'light,dark').split(',').filter(s => s === 'light' || s === 'dark');
 const wait = Math.min(Number(opt('wait', 1200)) || 1200, 15000);
 const openSel = opt('open');
+const clickSel = opt('click');
 const heights = { 390: 844, 820: 1180, 1440: 900 };
 mkdirSync(out, { recursive: true });
 
@@ -238,7 +241,11 @@ try {
     await S('Emulation.setTouchEmulationEnabled', { enabled: mobile });
     for (const scheme of schemes) {
       await S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      // A click toggles, so each shot needs a fresh page: navigating to the same URL with a #hash would only move the
+      // hash and keep the panel open from the last shot, and the click would close it.
+      if (clickSel) { const b = loaded(); await S('Page.navigate', { url: 'about:blank' }); await b; }
       const l = loaded(); await S('Page.navigate', { url }); await l; await sleep(wait);
+      if (clickSel) { await S('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(clickSel)})?.click()` }); await sleep(wait); }
       if (openSel) await S('Runtime.evaluate', { expression: `document.querySelectorAll(${JSON.stringify(openSel)}).forEach(d => { if ('open' in d) d.open = true; })` });
       // Scroll through once so lazy images and scroll-triggered reveals render, then back to the top. Small steps and a
       // long settle: a screen per 120ms skipped IntersectionObserver reveals and left those sections blank in the tiles.
