@@ -12,6 +12,8 @@
 .DS_Store
 # Kept in the private positivetribes/financials repo
 /Financials/
+# Private strategy notes about Positive Tribes' own offers (own local git; this repo is public)
+/Strategy/
 
 # Agent eval run outputs (regenerated each iteration)
 kits/agents/evals-workspace/
