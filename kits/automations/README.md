@@ -27,7 +27,7 @@ and reports open checks, value and promotion candidates.
 | L2 | Acts, then reports | Acts inside fixed limits and shows what it did (email filing moves, client emails on clients Eric switched on) |
 | L3 | Acts silently | Only plumbing with no judgment (backups, status probes, phone alerts to Eric) |
 
-**Moving up a level needs evidence**, as with Patch: at least 20 runs over 4 weeks, no serious miss, and Eric's OK, with the
+**Moving up a level needs evidence**, as with Patch (bar agreed by Eric 2026-12-08): at least 20 runs over 4 weeks, no serious miss, and Eric's OK, with the
 date recorded in `registry.json` (`notes`). A serious miss moves it back down at once. Every entry has a `review_by` date
 (quarterly by default); a passed date is an open check.
 
