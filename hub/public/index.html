@@ -561,15 +561,22 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
 .tl-deps .late .tag{background:var(--nice-bg);color:var(--nice);font-weight:600}
 .tl-deps .done .tag{background:var(--ok-bg);color:var(--ok)}
 /* Map (#/command/map): one card per project. */
-.map-client>.row{margin-bottom:6px}.map-grid{margin-top:12px}
+.map-intro{max-width:68ch}
+.map-client{border-top:1px solid var(--line);padding-top:24px;margin-top:40px}.map-client>.row{margin-bottom:6px;flex-wrap:wrap}.map-links{white-space:nowrap;display:flex;gap:14px}.map-waits .tag{white-space:nowrap}
+.cc .map-grid{grid-template-columns:1fr;gap:16px;margin-top:12px}.cc .map-card:hover{border-color:var(--line)}
 .map-card h3{margin:0}.map-card h4{margin:12px 0 4px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.map-col:empty{display:none}.map-col>:first-child{margin-top:0}.map-phase{margin:0 0 2px;font-size:14px}.map-col p{margin:4px 0}
+@media (min-width:900px){.cc .map-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);column-gap:32px;row-gap:10px;align-items:start}.map-card>h3,.map-card>.map-risks{grid-column:1/-1}.map-col:empty{display:block}}
+.map-groups{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:14px}.map-groups>li>p{margin:0;font-size:13px}.map-groups .map-risks{margin:4px 0 0}
+.map-waits .past .tag{background:var(--must-bg);color:var(--must);font-weight:600}
 .map-risks{list-style:none;margin:8px 0;padding:0;display:grid;gap:4px;font-size:13px}
 .map-risk{padding:4px 8px;border-radius:8px;background:var(--soft)}
-.map-risk-items{margin:4px 0 0;padding-left:18px}.map-risk-items a,.map-risk a{color:inherit;text-decoration:underline}.map-risk-hint{opacity:.75}
+.map-risk-items{margin:4px 0 0;padding-left:18px;display:grid;gap:6px}.map-risk-items a,.map-risk a{color:inherit;text-decoration:underline}
 .map-risk.r-high{background:var(--must-bg);color:var(--must)}.map-risk.r-medium{background:var(--nice-bg);color:var(--nice)}
 .map-when,.map-decided,.map-tasks{list-style:none;margin:6px 0;padding:0;display:grid;gap:3px}
 .map-bar{height:6px;border-radius:3px;background:var(--soft);overflow:hidden;margin:4px 0}.map-bar i{display:block;height:100%;background:var(--ok)}
 .map-req p{margin:4px 0}.map-late,.map-tasks .late{color:var(--nice);font-weight:600}
+@media (max-width:520px){.map-card,.map-risks,.map-card .tl-deps{font-size:14px}}
 .tl-keys{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13px}
 .tl-keys button{border:0;background:none;padding:0;min-height:0;font-size:13px;text-align:left}
 .tl-keys i{display:inline-block;width:3px;height:12px;margin-right:7px;vertical-align:-1px;background:var(--muted)}

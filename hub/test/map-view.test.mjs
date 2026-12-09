@@ -25,6 +25,7 @@ function setup() {
       (1, 1, 'change', 'Bigger logo', 'nice', 'review', 2, '', '2026-11-20 10:00:00'),
       (1, 1, 'question', 'Answered in review', 'must', 'review', 3, '', '2026-11-01 10:00:00'),
       (1, 1, 'question', 'Answered in full', 'must', 'full', 4, '', '2026-11-01 10:00:00'),
+      (1, 1, 'question', 'Old, no due date', 'must', 'full', 6, '', '2026-11-05 10:00:00'),
       (2, 3, 'question', 'Other client secret', 'must', 'full', 1, '', '2026-11-01 10:00:00');
     UPDATE items SET answer = 'Yes', updated_at = '2026-11-20 09:00:00' WHERE title LIKE 'Answered%';
     INSERT INTO items (client_id, project_id, kind, title, tier, phase, position, answer, asks_back, created_at) VALUES
@@ -67,7 +68,7 @@ test('a card shows phase, now and next, current-phase requirements, waits, quest
   assert.equal(s.waiting[0].late, false);
   // Answered questions (any phase) leave the waiting list and show as ready to close; they never count as undecided.
   // An answer that asks something back stays waiting on the client, not ready to close.
-  assert.deepEqual(s.questions.map(q => q.title), ['Gym list', 'Asked back']);
+  assert.deepEqual(s.questions.map(q => q.title), ['Gym list', 'Old, no due date', 'Asked back']);
   assert.deepEqual(s.to_close.map(q => q.title).sort(), ['Answered in full', 'Answered in review']);
   assert.equal(s.to_close[0].age, 2, 'age counts from the answer (updated_at)');
   assert.ok(s.risks.some(r => r.kind === 'answered_open' && /2 questions answered, ready to close/.test(r.text)));
@@ -76,7 +77,11 @@ test('a card shows phase, now and next, current-phase requirements, waits, quest
   assert.ok(s.risks.some(r => r.kind === 'question_overdue'));
   // Question flags carry the items themselves, so the Map links each to its card.
   for (const r of s.risks.filter(r => /^question_|^answered_open$/.test(r.kind))) assert.ok(r.questions.length && r.questions.every(q => Number.isInteger(q.id) && q.number && q.title));
-  assert.ok(s.risks.some(r => r.kind === 'question_waiting'));
+  // One flag per question, at its worst reason: Gym list is past due (and old), so it is not also "waiting 10+ days".
+  assert.deepEqual(s.risks.find(r => r.kind === 'question_overdue').questions.map(q => q.title), ['Gym list']);
+  assert.deepEqual(s.risks.find(r => r.kind === 'question_waiting').questions.map(q => q.title), ['Old, no due date']);
+  // Plain dates and what is left, never an ISO date.
+  assert.match(s.risks.find(r => r.kind === 'milestone_open').text, /^Phase 3 testing ends [A-Z][a-z]{2} \d{1,2} \(\d+ days? left\): 1 of 2 requirements not built$/);
   assert.ok(s.risks.some(r => r.kind === 'milestone_open'), 'Phase 3 window ends within 14 days with R3 not built');
   // Fundraising has no timeline entries.
   assert.deepEqual(uep.projects.find(p => p.slug === 'fundraising').risks.map(r => r.kind), ['no_timeline']);
@@ -110,11 +115,16 @@ test('risk rules: a late blocker is high; the rest wait for their thresholds', (
   assert.deepEqual(risksFor(base, '2026-11-22'), []);
   const late = risksFor({ ...base, waiting: [{ late: true, blocker: { name: 'Gym list' } }] }, '2026-11-22');
   assert.equal(late[0].level, 'high');
-  assert.match(late[0].text, /Gym list/);
+  assert.equal(late[0].text, 'Late blocker: Gym list');
+  const dated = risksFor({ ...base, waiting: [{ late: true, needed_by: '2026-11-19', blocker: { name: 'Roster export' } }] }, '2026-11-22');
+  assert.equal(dated[0].text, 'Late blocker: Roster export, needed Nov 19 (3 days late)');
   const young = risksFor({ ...base, questions: [{ age: RISK.questionDays - 1 }] }, '2026-11-22');
   assert.deepEqual(young, []);
   const answered = risksFor({ ...base, to_close: [{ number: 133, age: 1 }] }, '2026-11-22');
   assert.deepEqual(answered.map(r => r.kind), ['answered_open'], 'an answered question needs closing at any age');
+  assert.equal(answered[0].level, 'low', 'a fresh answer stays in the card, out of Needs a look');
+  const older = risksFor({ ...base, to_close: [{ number: 133, age: 1 }, { number: 134, age: RISK.answeredDays }] }, '2026-11-22');
+  assert.equal(older[0].level, 'medium', 'once the oldest answer is answeredDays old it reaches Needs a look');
   assert.match(answered[0].text, /ready to close: #133 \(oldest answer 1 day\)/, 'the flag names the question by its number');
   const far = risksFor({ ...base, phase: { number: 4, window_end: '2027-02-01' }, requirements: { current: { total: 5, built: 1 } } }, '2026-11-22');
   assert.deepEqual(far, [], 'a phase ending beyond the window is not flagged');

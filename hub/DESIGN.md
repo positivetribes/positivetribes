@@ -30,3 +30,21 @@ Each bell row about a question, change, problem or request reads: sentence (who 
 - "#N" in a bell row is plain text: the whole row is the link to that item.
 
 Why: Eric, 2026-12-08, "show the hub item for each notification and the status it was and the status it went to". Review 2026-12-08: "Fixed, ready to retest → Fixed" read as no change, and Positive Tribes' own change showed under a client's name.
+
+## Map (command center)
+
+- One row per thing to act on. A question, blocker or phase appears once in Needs a look (at its worst reason: past due beats waiting 10+ days) and once in its project card. Needs a look holds the flags, grouped by "Client · Project"; cards mark the same rows in place (Late, Past due tags, the phase line) and show flag boxes only for things with no row of their own (change in the build with no requirement, missing card, no timeline).
+- Ages say what they count: "asked 16 days ago", "answered today", "4 days past due", "due Dec 14". Never "0 days", never an ISO date.
+- A phase is named once: "Phase 2 · <summary>", then its stage line ("Testing · ends Dec 20 (11 days left)"). A release name equal to "Phase N" is not repeated. "Now" shows only when the running bar is not the current phase's own bar. Inside a project's card, a dependency names only the phase it holds up.
+- One card level: Needs a look is the panel; client sections are headings with a rule, not boxes; each project is one full-width card with three columns from 900px (where it is · what it waits on · last decisions), stacked below.
+- Every item number in a card links to its card (`#/<slug>/backlog/<id>`); no bare "open" links.
+- "Answered, ready to close" reaches Needs a look only once the oldest answer is 3+ days old; fresher answers sit in the card's list (Eric, 2026-12-09).
+- The phase line is 14px, below the project name; a project with no phase says "No phase yet".
+
+Why: review 2026-12-09 found #990 five times on one page, "0 days" ages, "Phase 2 · Phase 2", and a blank third of the desktop width.
+
+## Review log
+
+| Date | Screen | Verdict | Report |
+|---|---|---|---|
+| 2026-12-09 | Command center Map (`#/command/map`) | Fix first → Ship after one round (6 fixes, 7 polish) | `kits/design-director/reviews/2026-12-09-hub-map-review.md` |

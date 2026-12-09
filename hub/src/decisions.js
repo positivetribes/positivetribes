@@ -118,7 +118,7 @@ export async function loadDependencies(db, clientId = null, today = hubToday(), 
       const r = release(id);
       if (!r) return { kind, ref, name: '(removed phase)', due: null, done: null, missing: true };
       const end = r.uat_started ? windowEnd(r.uat_started, r.uat_days, r.uat_day_type) : null;
-      return { kind, ref, name: `${projectName(r.project_id)} Phase ${r.number}${r.name ? ' · ' + r.name : ''}`, project: projectName(r.project_id), due: end, done: DONE_STAGES.includes(r.stage) };
+      return { kind, ref, name: `${projectName(r.project_id)} Phase ${r.number}${r.name && r.name !== 'Phase ' + r.number ? ' · ' + r.name : ''}`, project: projectName(r.project_id), due: end, done: DONE_STAGES.includes(r.stage) };
     }
     const i = items.results.find(x => x.id === id);
     if (!i) return { kind, ref, name: '(removed item)', due: null, done: null, missing: true };

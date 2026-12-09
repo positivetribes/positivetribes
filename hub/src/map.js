@@ -10,7 +10,7 @@ import { loadDependencies, hubToday } from './decisions.js';
 import { windowEnd } from './dates.js';
 
 // Risk rules, kept as config so they can be tuned without touching the logic.
-export const RISK = { milestoneDays: 14, questionDays: 10, taskWeekDays: 7 };
+export const RISK = { milestoneDays: 14, questionDays: 10, taskWeekDays: 7, answeredDays: 3 };
 const DONE_STAGES = ['signed_off', 'live'];
 
 const addDays = (day, n) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -19,6 +19,8 @@ export const daysBetween = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - 
 // Item numbers as the client sees them (#133), first five, so a flag says which questions to open.
 const refs = qs => qs.slice(0, 5).map(q => `#${q.number}`).join(', ') + (qs.length > 5 ? ` and ${qs.length - 5} more` : '');
 const days = n => `${n} day${n === 1 ? '' : 's'}`;
+// "Dec 20": the Map never shows an ISO date.
+const shortDay = day => new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 // The hub items a flag is about, so the Map links each one straight to its card.
 const itemRefs = qs => qs.map(q => ({ id: q.id, number: q.number, title: q.title, owner: q.owner || null, age: q.age, due_date: q.due_date || null }));
 
@@ -26,19 +28,25 @@ const itemRefs = qs => qs.map(q => ({ id: q.id, number: q.number, title: q.title
 export function risksFor(p, today) {
   const out = [];
   const late = p.waiting.filter(d => d.late);
-  if (late.length) out.push({ kind: 'late_blocker', level: 'high', text: `${late.length} late blocker${late.length > 1 ? 's' : ''}: ${late.slice(0, 2).map(d => d.blocker.name).join('; ')}` });
+  // Each blocker says when it was needed and how late it is (design review 2026-12-09).
+  const lateText = d => d.blocker.name + (d.needed_by && d.needed_by < today ? `, needed ${shortDay(d.needed_by)} (${days(daysBetween(d.needed_by, today))} late)` : '');
+  if (late.length) out.push({ kind: 'late_blocker', level: 'high', text: late.length === 1 ? `Late blocker: ${lateText(late[0])}` : `${late.length} late blockers: ${late.slice(0, 2).map(lateText).join('; ')}` });
   const ph = p.requirements?.current;
   const end = p.phase?.window_end || p.now?.end_date || null;
   if (ph && end && end >= today && daysBetween(today, end) <= RISK.milestoneDays && ph.total - ph.built > 0) {
-    out.push({ kind: 'milestone_open', level: 'medium', text: `Phase ${p.phase.number} ends ${end}: ${ph.total - ph.built} of ${ph.total} requirements not built` });
+    const left = daysBetween(today, end);
+    out.push({ kind: 'milestone_open', level: 'medium', text: `Phase ${p.phase.number} ${p.phase.stage === 'uat' ? 'testing ends' : 'ends'} ${shortDay(end)} (${left ? days(left) + ' left' : 'today'}): ${ph.total - ph.built} of ${ph.total} requirements not built` });
   }
-  const stale = p.questions.filter(q => q.age >= RISK.questionDays);
-  if (stale.length) out.push({ kind: 'question_waiting', level: 'medium', text: `${stale.length} question${stale.length > 1 ? 's' : ''} waiting ${RISK.questionDays}+ days: ${refs(stale)} (oldest ${days(Math.max(...stale.map(q => q.age)))})`, questions: itemRefs(stale) });
+  // One flag per question, at its worst reason: past due beats waiting 10+ days (design review 2026-12-09).
   const overdue = p.questions.filter(q => q.due_date && q.due_date < today);
   if (overdue.length) out.push({ kind: 'question_overdue', level: 'medium', text: `${overdue.length} question${overdue.length > 1 ? 's' : ''} past due: ${refs(overdue)}`, questions: itemRefs(overdue) });
-  // Answered but still open: the client is done, so it waits on us to act on the answer and close it (any age).
+  const stale = p.questions.filter(q => q.age >= RISK.questionDays && !overdue.includes(q));
+  if (stale.length) out.push({ kind: 'question_waiting', level: 'medium', text: `${stale.length} question${stale.length > 1 ? 's' : ''} waiting ${RISK.questionDays}+ days: ${refs(stale)} (oldest ${days(Math.max(...stale.map(q => q.age)))})`, questions: itemRefs(stale) });
+  // Answered but still open: the client is done, so it waits on us to act on the answer and close it. Housekeeping, so it
+  // reaches Needs a look (medium) only once the oldest answer is RISK.answeredDays old; before that it is low and shows
+  // only in the card's "Answered, ready to close" list (Eric, 2026-12-09, design review).
   const toClose = p.to_close || [];
-  if (toClose.length) out.push({ kind: 'answered_open', level: 'medium', text: `${toClose.length} question${toClose.length > 1 ? 's' : ''} answered, ready to close: ${refs(toClose)} (oldest answer ${days(Math.max(...toClose.map(q => q.age)))})`, questions: itemRefs(toClose) });
+  if (toClose.length) out.push({ kind: 'answered_open', level: Math.max(...toClose.map(q => q.age)) >= RISK.answeredDays ? 'medium' : 'low', text: `${toClose.length} question${toClose.length > 1 ? 's' : ''} answered, ready to close: ${refs(toClose)} (oldest answer ${days(Math.max(...toClose.map(q => q.age)))})`, questions: itemRefs(toClose) });
   // In the build, but no signed requirement, agreement mark or approved estimate says so: add its #number to the row
   // in the requirements file that covers it (or estimate it). Only on projects whose requirements file syncs.
   const unlinked = p.unlinked || [];
@@ -55,7 +63,7 @@ export async function loadMap(db, { today = hubToday(), tasks = null, taskStatus
   const [clients, projects, releases, entries, items, decisions, requirements, deps, allItems] = await Promise.all([
     db.prepare('SELECT id, slug, name, salesforce_account_id FROM clients ORDER BY id').all(),
     db.prepare('SELECT id, client_id, slug, name, phase, position FROM projects ORDER BY client_id, position, id').all(),
-    db.prepare('SELECT id, client_id, project_id, number, name, stage, uat_started, uat_days, uat_day_type FROM releases ORDER BY project_id, number').all(),
+    db.prepare('SELECT id, client_id, project_id, number, name, summary, stage, uat_started, uat_days, uat_day_type FROM releases ORDER BY project_id, number').all(),
     db.prepare('SELECT id, client_id, project_id, release_id, label, start_date, end_date, kind FROM timeline_entries ORDER BY start_date, id').all(),
     db.prepare(`SELECT id, client_id, project_id, COALESCE(legacy_id, id) AS number, kind, title, owner, due_date, phase, created_at, updated_at,
       answer <> '' AND asks_back = 0 AS answered FROM items WHERE done = 0 AND (kind = 'question' OR phase = 'review')`).all(),
@@ -72,7 +80,7 @@ export async function loadMap(db, { today = hubToday(), tasks = null, taskStatus
   const projectOf = end => end.kind === 'timeline' ? entryProject.get(end.ref) ?? null
     : end.kind === 'release' ? releaseProject.get(end.ref) ?? null
     : end.kind === 'item' ? itemProject.get(end.ref) ?? null : null;
-  const slim = d => ({ id: d.id, kind: d.kind, label: d.label, late: d.late, waiting: d.waiting, needed_by: d.needed_by || d.blocker.due || null, blocker: { kind: d.blocker.kind, name: d.blocker.name, done: d.blocker.done }, blocked: { name: d.blocked.name } });
+  const slim = d => ({ id: d.id, kind: d.kind, label: d.label, late: d.late, waiting: d.waiting, needed_by: d.needed_by || d.blocker.due || null, blocker: { kind: d.blocker.kind, ref: String(d.blocker.ref), name: d.blocker.name, done: d.blocker.done }, blocked: { kind: d.blocked.kind, ref: String(d.blocked.ref), name: d.blocked.name } });
 
   const tasksBy = new Map();
   for (const t of tasks || []) {
@@ -93,8 +101,9 @@ export async function loadMap(db, { today = hubToday(), tasks = null, taskStatus
     const cards = own(projects.results).map(p => {
       const phases = releases.results.filter(r => r.project_id === p.id);
       const cur = phases.find(r => !DONE_STAGES.includes(r.stage));
-      const phase = cur ? { number: cur.number, name: cur.name, stage: cur.stage, window_end: cur.uat_started ? windowEnd(cur.uat_started, cur.uat_days, cur.uat_day_type) : null }
-        : phases.length ? { number: phases.at(-1).number, name: phases.at(-1).name, stage: phases.at(-1).stage, window_end: null } : null;
+      const phaseOf = (r, window_end) => ({ id: r.id, number: r.number, name: r.name, summary: r.summary || '', stage: r.stage, window_end });
+      const phase = cur ? phaseOf(cur, cur.uat_started ? windowEnd(cur.uat_started, cur.uat_days, cur.uat_day_type) : null)
+        : phases.length ? phaseOf(phases.at(-1), null) : null;
       const bars = entries.results.filter(e => e.project_id === p.id && ['work', 'ongoing', 'proposed'].includes(e.kind));
       // Now: the running bar for the current phase, else the running bar that ends soonest (long umbrella bars lose).
       const running = bars.filter(e => e.start_date <= today && (e.end_date || e.start_date) >= today && e.kind !== 'ongoing')

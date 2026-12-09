@@ -1045,10 +1045,20 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
   const mapDay = day => day ? new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
   // A Salesforce link only when the server built one on the org's https domain.
   const mapTask = x => /^https:\/\//.test(x.url || '') ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.subject || 'Task')}</a>` : esc(x.subject || 'Task');
+  // Ages and dates say what they count (design review 2026-12-09): "asked 16 days ago", "answered today", "4 days past
+  // due", "due Dec 14"; never "0 days" or an ISO date.
+  const mapAgo = n => `${n} day${n === 1 ? '' : 's'}`;
+  const mapDays = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
+  const mapSince = (n, verb) => n <= 0 ? `${verb} today` : n === 1 ? `${verb} yesterday` : `${verb} ${n} days ago`;
+  const mapPast = q => q.due_date && q.due_date < tlToday();
+  const mapWhen = (q, verb) => mapPast(q) ? `${mapAgo(mapDays(q.due_date, tlToday()))} past due` : q.due_date ? `due ${mapDay(q.due_date)}` : mapSince(q.age, verb);
+  const mapMeta = (q, verb) => [q.owner, mapWhen(q, verb)].filter(Boolean).map(esc).join(' · ');
+  // Every item number links to its card in the client's workspace, where it is answered, nudged or closed.
+  const mapItem = (slug, q) => `<a href="#/${esc(slug)}/backlog/${esc(q.id)}">#${esc(q.number)} ${esc(q.title)}</a>`;
   // Each flag links to where it's acted on: overdue Tasks open in Salesforce, questions open their card in the client's
   // workspace (answer, close or nudge there), a late blocker or missing timeline opens the Timeline, an unbuilt phase the
   // workspace.
-  const mapAgo = n => `${n} day${n === 1 ? '' : 's'}`;
+  const MAP_VERB = { answered_open: 'answered', unlinked_build: 'added' };
   const mapAction = (r, slug) => ({
     late_blocker: ['Open the Timeline', '#/command/timeline'],
     milestone_open: ['Open the workspace', `#/${slug}/home`],
@@ -1057,16 +1067,33 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
   const riskBody = (r, slug) => {
     if (r.items && r.items.length) return `${r.items.length} Salesforce Task${r.items.length > 1 ? 's' : ''} overdue<ul class="map-risk-items">${r.items.map(x => `<li>${mapTask(x)} · due ${esc(mapDay(x.due))} · ${mapAgo(x.late)} late</li>`).join('')}</ul>`;
     if (r.questions && r.questions.length && slug) {
-      const verb = r.kind === 'answered_open' ? 'close it' : r.kind === 'unlinked_build' ? 'see which requirement covers it' : 'answer or nudge';
-      return `${esc(r.text.replace(/:.*$/, ''))} <span class="map-risk-hint">· open one to ${verb}</span><ul class="map-risk-items">${r.questions.map(q => `<li><a href="#/${esc(slug)}/backlog/${esc(q.id)}">#${esc(q.number)} ${esc(q.title)}</a>${q.owner ? ' · ' + esc(q.owner) : ''}${q.due_date ? ' · due ' + esc(mapDay(q.due_date)) : ''} · ${mapAgo(q.age)}</li>`).join('')}</ul>`;
+      return `${esc(r.text.replace(/:.*$/, ''))}<ul class="map-risk-items">${r.questions.map(q => `<li>${mapItem(slug, q)} · ${mapMeta(q, MAP_VERB[r.kind] || 'asked')}</li>`).join('')}</ul>`;
     }
     const act = slug && mapAction(r, slug);
     return esc(r.text) + (act ? ` · <a href="${esc(act[1])}">${esc(act[0])}</a>` : '');
   };
   const mapRisk = (r, slug) => `<li class="map-risk r-${esc(r.level)}">${riskBody(r, slug)}</li>`;
+  // In a card, flags only for things that have no row of their own; the rest are marked in place (Late, Past due tags,
+  // the phase line), so each thing to act on shows once in Needs a look and once in its card.
+  const MAP_CARD_FLAGS = ['unlinked_build', 'missing_card', 'no_timeline'];
+  // Needs a look order within a level: late for the client first, then chores on us.
+  const MAP_KIND_ORDER = ['late_blocker', 'question_overdue', 'milestone_open', 'task_overdue', 'question_waiting', 'answered_open', 'unlinked_build'];
   function mapCard(c, p) {
-    const ph = p.phase ? `<p class="small"><strong>Phase ${esc(p.phase.number)}</strong>${p.phase.name ? ' · ' + esc(p.phase.name) : ''} · ${esc(MAP_STAGE[p.phase.stage] || p.phase.stage)}${p.phase.window_end && p.phase.stage === 'uat' ? ' to ' + esc(mapDay(p.phase.window_end)) : ''}</p>` : '';
-    const when = [p.now ? `<li><span class="muted">Now</span> ${esc(p.now.label)}${p.now.end_date ? ' · to ' + esc(mapDay(p.now.end_date)) : ''}</li>` : '',
+    const today = tlToday();
+    const slug = c.slug;
+    let ph = '<p class="small muted">No phase yet</p>';
+    if (p.phase) {
+      const named = p.phase.summary || (p.phase.name && p.phase.name !== 'Phase ' + p.phase.number ? p.phase.name : '');
+      const ownBar = p.now && p.now.release_id === p.phase.id;
+      const end = p.phase.window_end || (ownBar ? p.now.end_date : null);
+      const left = end && end >= today ? mapDays(today, end) : null;
+      const cur = p.requirements && p.requirements.current;
+      const open = p.risks.some(r => r.kind === 'milestone_open') && cur ? ` · <span class="map-late">${cur.total - cur.built} of ${cur.total} requirements not built</span>` : '';
+      ph = `<p class="map-phase"><strong>Phase ${esc(p.phase.number)}</strong>${named ? ' · ' + esc(named) : ''}</p>
+        <p class="small">${esc(MAP_STAGE[p.phase.stage] || p.phase.stage)}${end ? ` · ends ${esc(mapDay(end))}${left !== null ? ` (${left ? mapAgo(left) + ' left' : 'today'})` : ''}` : ''}${open}</p>`;
+    }
+    const showNow = p.now && !(p.phase && p.now.release_id === p.phase.id);
+    const when = [showNow ? `<li><span class="muted">Now</span> ${esc(p.now.label)}${p.now.end_date ? ' · to ' + esc(mapDay(p.now.end_date)) : ''}</li>` : '',
       p.next ? `<li><span class="muted">Next</span> ${esc(p.next.label)} · ${esc(mapDay(p.next.start_date))}</li>` : ''].join('');
     const r = p.requirements;
     let req = '';
@@ -1075,25 +1102,43 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
       const pct = cur && cur.total ? Math.round(100 * cur.built / cur.total) : 0;
       const counts = ['accepted', 'built', 'planned'].filter(k => r.counts[k]).map(k => `${r.counts[k]} ${k}`).join(', ');
       req = `<div class="map-req">${cur ? `<p class="small">Phase ${esc(cur.phase)} requirements: <strong>${cur.built} of ${cur.total} built</strong>${cur.in_uat ? ` · ${cur.in_uat} in a test script` : ''}</p><div class="map-bar" role="img" aria-label="${pct}% built"><i style="width:${pct}%"></i></div>` : ''}
-        <p class="small muted">All: ${esc(counts)}${r.proposed.length ? ` · ${r.proposed.length} proposed, not decided (${esc(r.proposed.map(x => x.ref).join(', '))})` : ''}</p></div>`;
+        <p class="small muted">All phases: ${esc(counts)}${r.proposed.length ? ` · ${r.proposed.length} proposed, not decided (${esc(r.proposed.map(x => x.ref).join(', '))})` : ''}</p></div>`;
     }
-    const waits = [...p.waiting.map(d => `<li class="${d.late ? 'late' : ''}"><span class="tag">${d.late ? 'Late' : d.blocker.done === null ? 'Check' : 'Waiting'}</span> ${esc(d.blocker.name)}${d.needed_by ? ' · ' + esc(mapDay(d.needed_by)) : ''} <span class="muted">→ ${esc(d.blocked.name)}</span></li>`),
-      ...p.questions.slice(0, 4).map(q => `<li class="${q.due_date && q.due_date < tlToday() ? 'late' : ''}"><span class="tag">Question</span> #${esc(q.number)} ${esc(q.title)}${q.owner ? ' · ' + esc(q.owner) : ''}${q.due_date ? ' · due ' + esc(mapDay(q.due_date)) : ` · ${q.age} days`}</li>`)];
-    const more = p.questions.length > 4 ? `<li class="muted small">and ${p.questions.length - 4} more questions</li>` : '';
+    // A question that is itself a blocker shows once, as the dependency, with its owner and due date.
+    const asBlocker = new Set(p.waiting.filter(d => d.blocker.kind === 'item').map(d => d.blocker.ref));
+    const holds = d => d.blocked.name.startsWith(p.name + ' ') ? 'holds up ' + d.blocked.name.slice(p.name.length + 1) : '→ ' + d.blocked.name;
+    const waits = [...p.waiting.map(d => {
+      const q = d.blocker.kind === 'item' && p.questions.find(x => String(x.id) === d.blocker.ref);
+      const what = q ? `${mapItem(slug, q)} · ${mapMeta(q, 'asked')}` : `${esc(d.blocker.name)}${d.needed_by ? ' · needed ' + esc(mapDay(d.needed_by)) : ''}`;
+      return `<li class="${d.late ? 'past' : ''}"><span class="tag">${d.late ? 'Late' : d.blocker.done === null ? 'Check' : 'Waiting'}</span> <span>${what} <span class="muted">· ${esc(holds(d))}</span></span></li>`;
+    })];
+    const asked = p.questions.filter(q => !asBlocker.has(String(q.id)));
+    waits.push(...asked.slice(0, 4).map(q => `<li class="${mapPast(q) ? 'past' : q.age >= 10 ? 'late' : ''}"><span class="tag">${mapPast(q) ? 'Past due' : 'Question'}</span> <span>${mapItem(slug, q)} · ${mapMeta(q, 'asked')}</span></li>`));
+    const more = asked.length > 4 ? `<li class="muted small">and ${asked.length - 4} more questions</li>` : '';
     const toClose = p.to_close || [];
-    const closing = toClose.length ? `<h4>Answered, ready to close</h4><ul class="tl-deps map-waits">${toClose.slice(0, 4).map(q => `<li><span class="tag">Answered</span> #${esc(q.number)} ${esc(q.title)} · ${q.age} days</li>`).join('')}${toClose.length > 4 ? `<li class="muted small">and ${toClose.length - 4} more</li>` : ''}</ul><p class="small"><a href="#/${esc(c.slug)}/home">open</a> to close them</p>` : '';
+    const closing = toClose.length ? `<h4>Answered, ready to close</h4><ul class="tl-deps map-waits">${toClose.slice(0, 4).map(q => `<li><span class="tag">Answered</span> <span>${mapItem(slug, q)} · ${mapMeta({ ...q, due_date: null }, 'answered')}</span></li>`).join('')}${toClose.length > 4 ? `<li class="muted small">and ${toClose.length - 4} more</li>` : ''}</ul>` : '';
     const decided = p.decisions.map(d => `<li><span class="muted">${esc(mapDay(d.decided_on))}</span> ${esc(d.summary)}${d.decided_by ? ` <span class="muted">(${esc(d.decided_by)})</span>` : ''}</li>`).join('');
-    return `<article class="card map-card"><div class="row"><h3 class="grow">${esc(p.name)}</h3></div>
-      ${p.risks.length ? `<ul class="map-risks">${p.risks.map(r => mapRisk(r, c.slug)).join('')}</ul>` : ''}${ph}${when ? `<ul class="map-when small">${when}</ul>` : ''}${req}
-      ${waits.length ? `<h4>Waiting on</h4><ul class="tl-deps map-waits">${waits.join('')}${more}</ul>` : ''}
+    const flags = p.risks.filter(x => MAP_CARD_FLAGS.includes(x.kind));
+    return `<article class="card map-card"><h3>${esc(p.name)}</h3>
+      ${flags.length ? `<ul class="map-risks">${flags.map(x => mapRisk(x, slug)).join('')}</ul>` : ''}
+      <div class="map-col">${ph}${when ? `<ul class="map-when small">${when}</ul>` : ''}${req}</div>
+      <div class="map-col">${waits.length ? `<h4>Waiting on</h4><ul class="tl-deps map-waits">${waits.join('')}${more}</ul>` : ''}
       ${closing}
-      ${p.undecided ? `<p class="small">${p.undecided} change${p.undecided > 1 ? 's' : ''} not decided yet · <a href="#/${esc(c.slug)}/home">open</a></p>` : ''}
-      ${decided ? `<h4>Last decisions</h4><ul class="map-decided small">${decided}</ul>` : ''}</article>`;
+      ${p.undecided ? `<p class="small"><a href="#/${esc(slug)}/backlog">${p.undecided} change${p.undecided > 1 ? 's' : ''} not decided yet</a></p>` : ''}</div>
+      <div class="map-col">${decided ? `<h4>Last decisions</h4><ul class="map-decided small">${decided}</ul>` : ''}</div></article>`;
   }
   function renderMap(box, data) {
-    const flags = data.clients.flatMap(c => [...c.risks.map(r => ({ ...r, where: c.name, slug: c.slug })), ...c.projects.flatMap(p => p.risks.map(r => ({ ...r, where: `${c.name} · ${p.name}`, slug: c.slug })))])
-      .filter(r => r.level !== 'low').sort((a, b) => (a.level === 'high' ? 0 : 1) - (b.level === 'high' ? 0 : 1));
-    const top = flags.length ? `<section class="panel"><h2>Needs a look</h2><ul class="map-risks">${flags.map(r => `<li class="map-risk r-${esc(r.level)}"><strong>${esc(r.where)}</strong> · ${riskBody(r, r.slug)}</li>`).join('')}</ul></section>`
+    // Needs a look: one group per "Client · Project", groups with a high flag first, then client order.
+    const groups = [];
+    for (const c of data.clients) {
+      for (const [where, risks] of [[c.name, c.risks], ...c.projects.map(p => [`${c.name} · ${p.name}`, p.risks])]) {
+        const rows = risks.filter(r => r.level !== 'low')
+          .sort((a, b) => (a.level === 'high' ? 0 : 1) - (b.level === 'high' ? 0 : 1) || MAP_KIND_ORDER.indexOf(a.kind) - MAP_KIND_ORDER.indexOf(b.kind));
+        if (rows.length) groups.push({ where, slug: c.slug, rows, high: rows.some(r => r.level === 'high') });
+      }
+    }
+    groups.sort((a, b) => (a.high ? 0 : 1) - (b.high ? 0 : 1));
+    const top = groups.length ? `<section class="panel"><h2>Needs a look</h2><ul class="map-groups">${groups.map(g => `<li><p><strong>${esc(g.where)}</strong></p><ul class="map-risks">${g.rows.map(r => mapRisk(r, g.slug)).join('')}</ul></li>`).join('')}</ul></section>`
       : '<section class="panel"><p class="muted">Nothing late or waiting too long.</p></section>';
     const client = c => {
       const t = c.tasks;
@@ -1102,11 +1147,13 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
       const dates = c.dates.length ? `<p class="small">Key dates: ${c.dates.map(d => `${esc(mapDay(d.date))} ${esc(d.label)}`).join(' · ')}</p>` : '';
       const across = c.across.length ? `<p class="small">Key dates wait on: ${c.across.map(d => `<span class="${d.late ? 'map-late' : ''}">${esc(d.blocker.name)}${d.needed_by ? ' (' + esc(mapDay(d.needed_by)) + ')' : ''} → ${esc(d.blocked.name)}</span>`).join('; ')}</p>` : '';
       const decided = c.decisions.length ? `<p class="small muted">Decided: ${c.decisions.map(d => `${esc(mapDay(d.decided_on))} ${esc(d.summary)}`).join(' · ')}</p>` : '';
-      return `<section class="panel map-client"><div class="row"><h2 class="grow">${esc(c.name)}</h2><a class="client-link small" href="#/command/timeline">Timeline</a> <a class="client-link small" href="#/${esc(c.slug)}/home">Open workspace</a></div>
-        ${c.risks.length ? `<ul class="map-risks">${c.risks.map(r => mapRisk(r, c.slug)).join('')}</ul>` : ''}${tasks}${dates}${across}${decided}
+      // Client-wide high and medium flags are already in Needs a look and marked in place (overdue Tasks, key-date waits).
+      const lows = c.risks.filter(r => r.level === 'low');
+      return `<section class="map-client"><div class="row"><h2 class="grow">${esc(c.name)}</h2><span class="map-links"><a class="client-link small" href="#/command/timeline">Timeline</a> <a class="client-link small" href="#/${esc(c.slug)}/home">Open workspace</a></span></div>
+        ${lows.length ? `<ul class="map-risks">${lows.map(r => mapRisk(r, c.slug)).join('')}</ul>` : ''}${tasks}${dates}${across}${decided}
         <div class="grid map-grid">${c.projects.map(p => mapCard(c, p)).join('')}</div></section>`;
     };
-    box.innerHTML = `<div class="head"><div><h2 class="greet">Map</h2><p class="muted small">Every project on one page: where it is, what its current phase still needs, what it waits on and what was decided. Built live from the hub, its requirements copy and Salesforce Tasks; nothing here is typed by hand. Clients don't see this page.</p></div></div>
+    box.innerHTML = `<div class="head"><div><h2 class="greet">Map</h2><p class="muted small map-intro">Every project: where it is, what's left and what it waits on. Clients don't see this page.</p></div></div>
       ${data.salesforceError ? `<div class="banner">${esc(data.salesforceError)}</div>` : ''}${top}${data.clients.map(client).join('') || '<p class="empty">No hub projects yet.</p>'}`;
   }
 
