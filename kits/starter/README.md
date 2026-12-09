@@ -30,6 +30,7 @@ adding a Worker for a client, and the design-director (`/design direction`) befo
 | Local run | scripts/verify.mjs, docs/feature-map.md | the app on fake data, every smoke line checked, including must-not-show text; `VERIFY_PORT` runs a second copy (another worktree) at the same time |
 | CI | .github/workflows/checks.yml | rules, tests and local run on every pull request; actions pinned by SHA, read-only token |
 | Notes | CLAUDE.md | how it works, the rules, commands and first-time setup |
+| Runbook | docs/RUNBOOK.md | how to run the tool without Positive Tribes: what the client gets under the code-release term (care plan kit). Secrets by name only; `npm run deploy` refuses while a FILL IN AT LAUNCH marker is left |
 
 ## Keeping it current
 

@@ -42,6 +42,8 @@ what was agreed; copy PositiveTribes/kits/requirements.md the day the Opportunit
   and when go in the commit message or PR.
 - Before calling a change done: `npm test`, `npm run check`, `npm run verify`. CI runs all three on every pull request.
 - Before merging: the security-reviewer agent; before a client sees UI: the design-director (it writes DESIGN.md).
+- docs/RUNBOOK.md is what the client gets under the code-release term if Positive Tribes can't run the tool. A change to
+  deploys, secrets, schedules, domains or sign-in updates it in the same pull request. Secrets by name only, no personal data.
 
 ## Commands
 
@@ -59,3 +61,5 @@ what was agreed; copy PositiveTribes/kits/requirements.md the day the Opportunit
    put each app's AUD in wrangler.jsonc.
 3. `npx wrangler d1 migrations apply __APP__-db --remote`, then add the client and its users.
 4. If the app sends email: `npx wrangler secret put RESEND_API_KEY`, and set `send_email = 1` once the client agrees.
+5. Before the first production deploy, fill in every `FILL IN AT LAUNCH` in docs/RUNBOOK.md (`npm run deploy` refuses
+   while one is left), then check it by following it once.
