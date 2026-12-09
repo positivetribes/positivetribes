@@ -6,7 +6,7 @@
     "dev": "wrangler -c wrangler.jsonc dev --local-upstream localhost:8787",
     "migrate": "wrangler -c wrangler.jsonc d1 migrations apply hub-db --remote",
     "playbook": "node scripts/playbook.mjs",
-    "predeploy": "node ../kits/agents/deploy-check.mjs && npm run playbook",
+    "predeploy": "DEPLOY_CHECK=${DEPLOY_CHECK:-block} node ../kits/agents/deploy-check.mjs && npm run playbook",
     "deploy": "wrangler -c wrangler.jsonc deploy",
     "test": "node --test test/*.test.mjs",
     "verify": "node scripts/verify.mjs",

@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+// Claude Code hook: Eric's standing rules as gates that run before (PreToolUse) or after (PostToolUse) a tool call,
+// so they hold without a session remembering CLAUDE.md. Symlinked into ~/.claude/hooks/ (see ../README.md).
+// Reads the hook JSON on stdin and prints only a decision and a fixed reason: never any email, record or SQL text.
+// Exit 0 with no output means "no opinion" (the normal permission flow continues).
+//
+// Gates (each names the rule it enforces):
+//   deny  Gmail create_draft / reply without includeSignature: true          (signature rule, ~/.claude/CLAUDE.md)
+//   deny  Gmail draft or reply with an http:// link or a google.com/url?q= wrapper  (https-links rule)
+//   deny  Salesforce Task created with Subject "Email: ..."                  (Gmail already logs every email)
+//   ask   wrangler d1 execute --remote with write SQL against a real database (no "preview" in its name)
+//   ask   wrangler deploy / npm run deploy, wrangler secret put               (deploy needs Eric's "ship it")
+//   note  Google Docs edit that mentions a proposal or outline: run proposal-checker before the PDF goes out
+import { readFileSync } from 'node:fs';
+
+export function decide(input) {
+  const tool = String(input.tool_name || '');
+  const args = input.tool_input || {};
+  const event = input.hook_event_name || 'PreToolUse';
+
+  if (event === 'PreToolUse' && /__(create_draft|update_draft|reply)$/.test(tool) && isGmail(tool)) {
+    const text = JSON.stringify(args);   // every field, so a renamed body field can't skip the link checks
+    if (/\bhttp:\/\//i.test(text.replace(/http:\/\/(localhost|127\.0\.0\.1)\b/gi, ''))) {
+      return deny('Rule (email links): use https:// links only. Change every http:// link to https:// and try again.');
+    }
+    if (/google\.com\/url\?q=/i.test(text)) {
+      return deny('Rule (email links): unwrap google.com/url?q=... redirects to the bare https URL before drafting.');
+    }
+    // A note to ourselves (every recipient @positivetribes.org, such as the morning triage draft) may skip the signature.
+    const recipients = [args.to, args.cc, args.bcc].flatMap(x => [].concat(x ?? [])).flatMap(a => String(a).split(',')).map(a => a.trim()).filter(Boolean);
+    const internal = recipients.length > 0 && recipients.every(a => /@positivetribes\.org$/i.test(String(a).trim()));
+    if (!/update_draft$/.test(tool) && args.includeSignature !== true && !internal) {
+      return deny('Rule (signature): set includeSignature: true so Gmail adds Eric\'s signature, and end the body at the sign-off ("Thanks,<br>Eric").');
+    }
+    return null;
+  }
+
+  if (event === 'PreToolUse' && /Salesforce.*__createSobjectRecord$/.test(tool)) {
+    const sobject = String(args['sobject-name'] || '').toLowerCase();
+    const subject = String(args.body?.Subject || '');
+    if (sobject === 'task' && /^\s*email\s*:/i.test(subject)) {
+      return deny('Rule (Salesforce email Tasks): Gmail already logs every email as an "Email: <subject>" Task. Find that Task and fix its WhatId if it is on the wrong record; do not create a second one. A dated follow-up Task is fine with a different subject.');
+    }
+    return null;
+  }
+
+  if (event === 'PreToolUse' && tool === 'Bash') {
+    for (const c of commandsIn(String(args.command || ''))) {
+      const n = c.replace(/^((sudo|env|command|exec|time|nohup)\s+|\w+=\S*\s+|-\S+\s+)*/, '');
+      // npm run deploy / migrate in any form (npm --prefix hub run deploy, npm run-script deploy).
+      if (/^npm\b.*\brun(-script)?\s+(deploy|migrate)\b/.test(n)) return ask('Deploy or remote migration: confirm Eric said "ship it" for this change.');
+      // wrangler run directly, through npx/bunx/pnpm/npm exec (with their flags), or from node_modules/.bin.
+      const w = /^(?:(?:npx|bunx|pnpm\s+exec|pnpm\s+dlx|npm\s+exec|yarn)\s+(?:-\S+\s+)*(?:--\s+)?)?(?:\S*\/)?wrangler(?:@\S+)?\b(.*)$/.exec(n);
+      if (!w) continue;
+      const rest = w[1];
+      if (/\bd1\s+execute\b/.test(rest) && /--remote\b/.test(rest)) {
+        const db = (rest.match(/\bexecute\s+([\w-]+)/) || [])[1] || '';
+        const writes = /\b(insert|update|delete|drop|alter|create|replace)\b/i.test(rest) || /--file\b/.test(rest);
+        if (!/preview/i.test(db) && writes) {
+          return ask(`Production database "${db}" (no "preview" in its name holds real data): this command looks like a write. Look at the target first; production hub data is real.`);
+        }
+      }
+      if (/\bd1\s+migrations\s+apply\b/.test(rest) && /--remote\b/.test(rest)) return ask('Remote D1 migration: confirm Eric said "ship it" for this change.');
+      if (/\b(deploy|rollback|publish)\b/.test(rest)) return ask('Deploy or rollback: confirm Eric said "ship it" for this change.');
+      if (/\bsecret\s+(put|delete|bulk)\b/.test(rest)) return ask('Worker secret change: confirm with Eric; keep a copy in Vaultwarden.');
+      if (/\bd1\s+execute\b/.test(rest)) continue;   // SQL is judged above (only remote writes to real databases ask)
+      if (/\b(delete|purge)\b/.test(rest) || /\bkv\b.*\b(put|bulk)\b/.test(rest) || /\br2\s+object\s+put\b/.test(rest)) {
+        return ask('Wrangler delete or remote data change (Worker, D1, R2, KV): look at the target first and confirm with Eric.');
+      }
+    }
+    return null;
+  }
+
+  if (event === 'PostToolUse' && /Google_?Docs.*__update_doc$|__update_doc$/.test(tool)) {
+    if (/proposal|outline|care plan|your own software team/i.test(JSON.stringify(args))) {
+      return note('This Google Doc edit looks like a proposal or meeting outline. Before its PDF is exported or attached, run the proposal-checker subagent on it (and /csvo challenge first for a proposal), per ~/.claude/CLAUDE.md.');
+    }
+    return null;
+  }
+  return null;
+}
+
+// The separate commands in a Bash line: heredoc bodies removed (text, not commands), split on ; && || | & and new
+// lines, with the inside of bash -c / sh -c "..." and $(...) checked as commands of their own.
+export function commandsIn(cmd) {
+  const noHeredocs = cmd.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, '');
+  const inner = [];
+  noHeredocs.replace(/\b(?:ba|z)?sh\s+-c\s+(['"])([\s\S]*?)\1/g, (_, q, body) => { inner.push(body); return ''; });
+  noHeredocs.replace(/\$\(([^()]*)\)|`([^`]*)`/g, (_, a, b) => { inner.push(a ?? b); return ''; });
+  const parts = noHeredocs.split(/&&|\|\||;|\||&|\n|\(|\)/).map(p => p.trim()).filter(Boolean);
+  return [...parts, ...inner.flatMap(commandsIn)];
+}
+
+function isGmail(tool) { return /gmail/i.test(tool) || /^mcp__26ed443c-194c-4014-8e4a-1316a058ba83__/.test(tool); }
+const deny = reason => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
+const ask = reason => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: reason } });
+const note = text => ({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: text } });
+
+if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('rule-gates.mjs')) {
+  let input = {};
+  // Fail closed: input we can't read blocks the tool (exit 2) instead of letting it through unchecked.
+  try { input = JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { console.error('rule-gates: could not read the hook input; blocked.'); process.exit(2); }
+  const out = decide(input);
+  if (out) process.stdout.write(JSON.stringify(out) + '\n');
+}

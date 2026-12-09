@@ -23,6 +23,9 @@ and Gmail, Drive and triggers are built in. A Worker would need a long-lived Gma
   Narrower scopes would mean rewriting it on the Gmail and Drive REST APIs. The script runs only as the mailbox owner, and
   only that owner can edit it.
 - The failure email carries only a count and Gmail links; causes go to the script's Executions log.
+- Heartbeat (2026-12-08, `kits/automations`): with the optional `HC_PING_URL` Script property, each run pings Healthchecks.io
+  (`/fail` with a count when a receipt or the run fails), so a stopped trigger is noticed. It needs one more scope,
+  `script.external_request` (outbound fetch, used only for that ping): after updating the code, run `setup` once to re-authorize.
 
 ## Files
 

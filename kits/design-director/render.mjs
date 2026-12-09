@@ -5,6 +5,7 @@
 // Usage:
 //   node render.mjs <url> [--out <dir>] [--name <label>] [--widths 390,820,1440] [--schemes light,dark] [--wait 1200]
 //                   [--cookie-env NAME]   signed-in screens on a localhost dev server: NAME holds "cookie=value"
+//                   [--open "<css selector>"] open the matching <details> before the shots (a folded section's open state)
 //
 // Writes to <out> (default <kit>/reviews/<date>-<host>/, git-ignored):
 //   <name>-<width>-<scheme>-fold.png   first screen, what a visitor sees before scrolling
@@ -41,6 +42,7 @@ const name = (opt('name', new URL(url).pathname.replace(/[^a-z0-9]+/gi, '-').rep
 const widths = opt('widths', '390,820,1440').split(',').map(Number).filter(n => n >= 200 && n <= 3840);
 const schemes = opt('schemes', 'light,dark').split(',').filter(s => s === 'light' || s === 'dark');
 const wait = Math.min(Number(opt('wait', 1200)) || 1200, 15000);
+const openSel = opt('open');
 const heights = { 390: 844, 820: 1180, 1440: 900 };
 mkdirSync(out, { recursive: true });
 
@@ -237,6 +239,7 @@ try {
     for (const scheme of schemes) {
       await S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
       const l = loaded(); await S('Page.navigate', { url }); await l; await sleep(wait);
+      if (openSel) await S('Runtime.evaluate', { expression: `document.querySelectorAll(${JSON.stringify(openSel)}).forEach(d => { if ('open' in d) d.open = true; })` });
       // Scroll through once so lazy images and scroll-triggered reveals render, then back to the top. Small steps and a
       // long settle: a screen per 120ms skipped IntersectionObserver reveals and left those sections blank in the tiles.
       await S('Runtime.evaluate', { expression: 'new Promise(async r => { document.documentElement.style.scrollBehavior = "auto"; for (let y = 0; y < document.documentElement.scrollHeight; y += 300) { scrollTo(0, y); await new Promise(t => setTimeout(t, 60)); } scrollTo(0, document.documentElement.scrollHeight); await new Promise(t => setTimeout(t, 1200)); scrollTo(0, 0); setTimeout(r, 300); })', awaitPromise: true });

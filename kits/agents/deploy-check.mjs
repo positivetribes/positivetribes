@@ -5,13 +5,15 @@
 //   2. secret files tracked by git (.dev.vars, .env)
 //   3. personal data added since origin/main (email addresses outside known domains, phone numbers)
 //   4. deploying code that isn't in git, or a commit that isn't on origin/main
-// Warn-only for now (decided 2026-12-03: warn for the first month). DEPLOY_CHECK=block makes 1-3 stop the deploy.
+// Blocking since 2026-12-08 (warn-only from 2026-12-03): hub, backup and status run it with DEPLOY_CHECK=block, so 1-3
+// stop the deploy; 4 only warns. A false alarm: fix it, or deploy once with DEPLOY_CHECK=warn and add a lesson.
 // It prints file:line and the kind of match, never the matched value.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 
 const git = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; } };
-const block = process.env.DEPLOY_CHECK === 'block';
+// Fails closed: anything but an explicit DEPLOY_CHECK=warn blocks (a typo never turns the check off).
+const block = process.env.DEPLOY_CHECK !== 'warn';
 
 const SECRETS = [
   ['Anthropic key', /sk-ant-[A-Za-z0-9_-]{20,}/],
@@ -70,4 +72,4 @@ console.log(`\n⚠  deploy-check: ${n} warning(s) in ${process.cwd().split('/').
 for (const w of warnings.hard) console.log('   ' + w);
 for (const w of warnings.soft) console.log('   ' + w);
 if (block && warnings.hard.length) { console.log('   Stopped (DEPLOY_CHECK=block). Fix these or deploy with DEPLOY_CHECK=warn.\n'); process.exit(1); }
-console.log('   Warn-only: the deploy continues.\n');
+console.log(block ? '   These only warn (nothing secret or personal found): the deploy continues.\n' : '   Warn-only: the deploy continues.\n');
