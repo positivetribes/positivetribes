@@ -94,3 +94,21 @@ test('runJob counts per-item errors and failures as a failed run', async () => {
   assert.equal(rows['email-filing'].fails, 1);
   assert.equal(rows.patch.fails, 0);
 });
+
+test('pingHubJobs: a malformed or rejected ping URL is logged, never its value', async () => {
+  const { db } = database();
+  const logged = [];
+  const warn = console.warn;
+  console.warn = (...a) => logged.push(a.join(' '));
+  try {
+    const r1 = await pingHubJobs({ ADMIN_DB: db, HC_PING_HUB: 'https://evil.example/secret-id' }, Date.now(), async () => ({ ok: true }));
+    assert.equal(r1.reason, 'bad ping URL');
+    const r2 = await pingHubJobs({ ADMIN_DB: db, HC_PING_HUB: 'https://hc-ping.com/wrong-id' }, Date.now(), async () => ({ ok: false, status: 404 }));
+    assert.equal(r2.pinged, false);
+    assert.equal((await pingHubJobs({ ADMIN_DB: db }, Date.now(), async () => ({ ok: true }))).reason, 'no ping URL');
+  } finally { console.warn = warn; }
+  assert.equal(logged.length, 2);
+  assert.match(logged[0], /hc_ping_hub_invalid/);
+  assert.match(logged[1], /hc_ping_hub_rejected 404/);
+  assert.doesNotMatch(logged.join(' '), /secret-id|wrong-id/);
+});

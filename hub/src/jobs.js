@@ -96,10 +96,17 @@ export async function loadJobStates(db, now = Date.now()) {
 // After the hourly run: one ping to Healthchecks. Only with the HC_PING_HUB secret (production only; never in .dev.vars).
 export async function pingHubJobs(env, now = Date.now(), fetcher = fetch) {
   const url = String(env.HC_PING_HUB || '').trim();
-  if (!env.ADMIN_DB || !/^https:\/\/hc-ping\.com\/[\w-]+(\/[\w-]+)?$/.test(url)) return { pinged: false, reason: 'no ping URL' };
+  if (!env.ADMIN_DB || !url) return { pinged: false, reason: 'no ping URL' };
+  // Set but not a ping URL: say so (never the value), or the ping just stops with no trace (2026-12-08).
+  if (!/^https:\/\/hc-ping\.com\/[\w-]+(\/[\w-]+)?$/.test(url)) {
+    console.warn('hc_ping_hub_invalid: HC_PING_HUB is set but is not an https://hc-ping.com/<id> URL');
+    return { pinged: false, reason: 'bad ping URL' };
+  }
   const states = await loadJobStates(env.ADMIN_DB, now);
   const bad = states.filter(s => s.state === 'late' || s.state === 'failing');
   const body = bad.map(s => `${s.name}: ${s.state}${s.error ? ' (' + s.error + ')' : ''}`).join('; ').slice(0, 500);
   const res = await fetcher(bad.length ? url + '/fail' : url, { method: 'POST', body: body || 'all on time', signal: AbortSignal.timeout(10000) });
+  // Rejected (such as a wrong or deleted check id): the HTTP status only.
+  if (!res.ok) console.warn('hc_ping_hub_rejected', res.status);
   return { pinged: res.ok, bad: bad.length };
 }
