@@ -72,7 +72,7 @@ Soft rules (CLAUDE.md) are forgotten; a gate isn't. When the same rule is broken
 | Gmail `create_draft` / `reply` | Refuses one without `includeSignature: true` (notes to @positivetribes.org only are exempt) |
 | Gmail draft or reply | Refuses `http://` links and `google.com/url?q=` wrappers |
 | Salesforce `createSobjectRecord` | Refuses a Task with Subject "Email: ..." (Gmail already logged it) |
-| Bash | Asks first for `wrangler d1 execute --remote` writes to a real database (no "preview" in the name), remote migrations, deploys and rollbacks, secret changes, and wrangler deletes or remote KV/R2 writes, however wrangler or npm is run (npx -y, npm --prefix, npm exec, node_modules/.bin, pipes, `bash -c`, `$(...)`); heredoc text is ignored |
+| Bash | Asks first for `wrangler d1 execute --remote` writes to a real database (no "preview" in the name), remote migrations, deploys and rollbacks, secret changes, and wrangler deletes or remote KV/R2 writes, however wrangler or npm is run (npx -y, npm --prefix, npm exec, node_modules/.bin, pipes, `bash -c`, `$(...)`); heredoc text is ignored. Refuses a bare `wrangler` (no `-c`) in a folder with its own `wrangler.jsonc`/`.toml` under a parent `wrangler.json`, where it would act on the parent's Worker (hit twice on 2026-12-08) |
 | Google Docs `update_doc` | After an edit that mentions a proposal or outline: reminds to run proposal-checker |
 
 Test: `node --test kits/automations/hooks/rule-gates.test.mjs kits/automations/registry.test.mjs` (also in CI).
