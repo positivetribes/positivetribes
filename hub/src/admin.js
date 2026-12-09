@@ -490,15 +490,15 @@ export function buildInbox(backlogs, results, cleared, ownNames) {
         // The item's number, and what this row's events changed it from and to (not Positive Tribes' own moves; those
         // show as "now ..." when the item has moved since).
         ...e.it_id ? { number: e.it_legacy || e.it_id, itemKind: e.it_kind, wish: e.it_kind === 'change' && e.it_tier !== 'must', ptRetests: Boolean(e.it_pt),
-          state: stateSpan(results[n].states?.get(e.it_id), stateOf({ kind: e.it_kind, status: e.it_status, done: e.it_done, answered: e.it_answered }), [...earlier?.ats || [], e.at]) } : {},
-        ats: [...earlier?.ats || [], e.at],
+          state: stateSpan(results[n].states?.get(e.it_id), stateOf({ kind: e.it_kind, status: e.it_status, done: e.it_done, answered: e.it_answered }), [...earlier?.evs || [], { at: e.at, action: e.action }]) } : {},
+        evs: [...earlier?.evs || [], { at: e.at, action: e.action }],
         // An item added and then changed before Eric looked still reads as new.
         added: earlier?.added || e.action === 'added',
         // A question answered (or marked answered) before Eric looked, with the answer's first words.
         answered: e.item_kind === 'question' && ['answered', 'done'].includes(e.action) ? { by: e.actor, text: e.action === 'answered' ? e.detail : earlier?.answered?.text || '' } : earlier?.answered || null
       });
     }
-    items.push(...[...rows.values()].map(({ ats, ...row }) => row));
+    items.push(...[...rows.values()].map(({ evs, ...row }) => row));
     return { key: b.key, name: b.name, url: b.url, hub: b.hub, accountId: b.accountId, status, unread: rows.size };
   });
   return { backlogs: summary, items: items.sort((x, y) => y.at.localeCompare(x.at)) };

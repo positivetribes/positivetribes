@@ -3307,7 +3307,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       const kind = i.itemKind || i.kind, st = i.state || {};
       const to = stateWord(i, st.to, pt), from = st.from && stateWord(i, st.from, pt), now = st.now && stateWord(i, st.now, pt);
       return h('span', { class: 'bp-state' }, h('span', { class: 'bp-no' }, '#' + i.number + ' \u00b7 ' + (KIND_ONE[kind] || 'Item') + (to ? ' \u00b7 ' : '')),
-        from && from !== to ? [from + ' ', h('span', { class: 'visually-hidden' }, 'changed to '), h('span', { class: 'bp-to' }, h('span', { 'aria-hidden': 'true' }, '\u2192 '), h('b', {}, to))] : to || null,
+        from && from !== to ? [from + ' ', h('span', { class: 'visually-hidden' }, 'changed to '), h('span', { class: 'bp-to' }, h('span', { 'aria-hidden': 'true' }, '\u2192 '), h('b', {}, to))]
+          : to && st.still ? 'still ' + to : to || null,
         now && now !== to ? h('span', { class: 'bp-no' }, ' \u00b7 now ' + now) : null);
     }
 

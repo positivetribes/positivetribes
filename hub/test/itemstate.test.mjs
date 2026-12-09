@@ -48,18 +48,24 @@ test('stateOf matches the triggers, and a span covers only what its events chang
   const changes = [{ state_from: '', state_to: 'new', at: '2026-12-08 10:00:00' }, { state_from: 'new', state_to: 'built', at: '2026-12-08 12:00:01' },
     { state_from: 'built', state_to: 'closed', at: '2026-12-09 09:00:00' }];
   // What the event changed; the item has moved since, so "now" says where it is.
-  assert.deepEqual(stateSpan(changes, 'closed', ['2026-12-08 12:00:00']), { from: 'new', to: 'built', now: 'closed' });
+  assert.deepEqual(stateSpan(changes, 'closed', [{ at: '2026-12-08 12:00:00', action: 'status' }]), { from: 'new', to: 'built', now: 'closed', still: false });
   // The change was stamped a second before its event (one batch, two timestamps): still that event's.
-  assert.deepEqual(stateSpan(changes, 'closed', ['2026-12-08 12:00:02']), { from: 'new', to: 'built', now: 'closed' });
+  assert.deepEqual(stateSpan(changes, 'closed', [{ at: '2026-12-08 12:00:02', action: 'status' }]), { from: 'new', to: 'built', now: 'closed', still: false });
   // Several folded events, each with its change: the first from, the last to.
-  assert.deepEqual(stateSpan(changes, 'closed', ['2026-12-08 12:00:01', '2026-12-09 09:00:00']), { from: 'new', to: 'closed', now: '' });
-  // An edit that changed nothing: where it is now, no from.
-  assert.deepEqual(stateSpan(changes, 'closed', ['2026-12-09 10:00:00']), { from: '', to: 'closed', now: '' });
+  assert.deepEqual(stateSpan(changes, 'closed', [{ at: '2026-12-08 12:00:01', action: 'status' }, { at: '2026-12-09 09:00:00', action: 'status' }]), { from: 'new', to: 'closed', now: '', still: false });
+  // An event since the history started that changed nothing: "still".
+  assert.deepEqual(stateSpan(changes, 'closed', [{ at: '2026-12-09 10:00:00', action: 'status' }]), { from: '', to: 'closed', now: '', still: true });
+  // Before the history started: only an edit (it can't change the state by itself) is known to leave it as it was.
+  assert.deepEqual(stateSpan([], 'closed', [{ at: '2026-12-09 03:18:41', action: 'edited' }]), { from: '', to: 'closed', now: '', still: true });
+  assert.deepEqual(stateSpan([], 'closed', [{ at: '2026-12-09 03:18:41', action: 'status' }]), { from: '', to: 'closed', now: '', still: false });
+  assert.deepEqual(stateSpan([], 'closed', [{ at: '2026-12-09 03:18:41', action: 'edited' }, { at: '2026-12-09 03:19:00', action: 'done' }]).still, false);
+  // A priority change can switch Planned and On the wishlist: never "still".
+  assert.equal(stateSpan([], 'planned', [{ at: '2026-12-09 10:00:00', action: 'tier' }]).still, false);
   // Added and changed in the same second: the creation has no from, the change does.
   const quick = [{ state_from: '', state_to: 'new', at: '2026-12-08 10:00:00' }, { state_from: 'new', state_to: 'built', at: '2026-12-08 10:00:00' }];
-  assert.deepEqual(stateSpan(quick, 'built', ['2026-12-08 10:00:00']), { from: 'new', to: 'built', now: '' });
+  assert.deepEqual(stateSpan(quick, 'built', [{ at: '2026-12-08 10:00:00', action: 'status' }]), { from: 'new', to: 'built', now: '', still: false });
   // Only added: no from.
-  assert.deepEqual(stateSpan(changes.slice(0, 1), 'built', ['2026-12-08 10:00:00']), { from: '', to: 'new', now: 'built' });
+  assert.deepEqual(stateSpan(changes.slice(0, 1), 'built', [{ at: '2026-12-08 10:00:00', action: 'status' }]), { from: '', to: 'new', now: 'built', still: false });
 });
 
 test("a client's bell names the item and what the event changed it from and to; never another client's items", async () => {
@@ -73,7 +79,7 @@ test("a client's bell names the item and what the event changed it from and to; 
   const out = await listForClient(h.db, dana, { id: 1, slug: 'demo' });
   const row = out.items.find(i => i.action === 'status');
   assert.equal(row.number, 256);
-  assert.deepEqual(row.state, { from: 'new', to: 'built', now: '' });
+  assert.deepEqual(row.state, { from: 'new', to: 'built', now: '', still: false });
   assert.equal(row.ptRetests, false);
   assert.ok(!JSON.stringify(out).includes('Secret other'));
 });
@@ -89,8 +95,8 @@ test("Positive Tribes' inbox row shows what the client's events changed, not Pos
   const inbox = buildInbox(backlogs, [{ status: 'ok', events, states }], [], ['eric']);
   assert.equal(inbox.items.length, 1);
   assert.equal(inbox.items[0].number, 256);
-  assert.deepEqual(inbox.items[0].state, { from: 'closed', to: 'new', now: 'planned' });
-  assert.equal('ats' in inbox.items[0], false);
+  assert.deepEqual(inbox.items[0].state, { from: 'closed', to: 'new', now: 'planned', still: false });
+  assert.equal('evs' in inbox.items[0], false);
 });
 
 test("the inbox's item join and state history stay inside one client", async () => {
