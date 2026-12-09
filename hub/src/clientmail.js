@@ -275,10 +275,11 @@ async function digestFor(env, client, now, out, week, retryOnly) {
   const people = await peopleOf(db, client.id, ['all', 'weekly']);
   if (!people.length) return;
   const { results: open } = await db.prepare(
-    `SELECT i.id, i.kind, i.title, i.details, i.owner, i.status, i.proposal_state, i.due_date, i.answer, i.asks_back, ce.status AS estimate, p.name AS project
+    `SELECT i.id, i.kind, i.title, i.details, i.owner, i.status, i.proposal_state, i.due_date, i.answer, i.asks_back, ce.status AS estimate, p.name AS project,
+            CASE WHEN i.kind = 'problem' AND NOT EXISTS (SELECT 1 FROM users u WHERE u.role = 'pt' AND u.name = i.added_by) THEN i.added_by ELSE '' END AS retester
      FROM items i LEFT JOIN change_estimates ce ON ce.item_id = i.id AND ce.client_id = i.client_id
      LEFT JOIN projects p ON p.id = i.project_id AND p.client_id = i.client_id
-     WHERE i.client_id = ? AND i.done = 0 AND i.kind IN ('question', 'change')
+     WHERE i.client_id = ? AND i.done = 0 AND (i.kind IN ('question', 'change') OR (i.kind = 'problem' AND i.status = 'built'))
      ORDER BY CASE WHEN i.due_date = '' THEN 1 ELSE 0 END, i.due_date, i.id`
   ).bind(client.id).all();
   // A window that has ended but isn't signed off yet is not "in testing" any more.
@@ -297,14 +298,16 @@ async function digestFor(env, client, now, out, week, retryOnly) {
     const key = `digest:${person.id}:${week}`;
     if (logged.has(key) || (retry && !retry.has(key))) continue;
     // Questions named for them (not ones they already answered, which wait on us to close, unless we asked something
-    // back), undecided changes named for them, and estimates they decide.
+    // back), undecided changes named for them, problems they reported that we fixed (to retest), and estimates they decide.
+    // The hub's Waiting on you page uses the same rule (waitsOnMe in public/index.html).
     const undecided = i => i.kind === 'change' && i.status === 'new' && !i.proposal_state && !(i.estimate && i.estimate !== 'withdrawn' && i.estimate !== 'draft');
-    const waiting = open.filter(i => (i.estimate === 'offered' && canDecideEstimate(person, plan)) || (((i.kind === 'question' && (!i.answer || i.asks_back)) || undecided(i)) && ownedBy(i.owner, person.name)));
+    const waiting = open.filter(i => (i.estimate === 'offered' && canDecideEstimate(person, plan)) || (((i.kind === 'question' && (!i.answer || i.asks_back)) || undecided(i)) && ownedBy(i.owner, person.name))
+      || (i.kind === 'problem' && ownedBy(i.retester, person.name)));
     if (!waiting.length && !testing.length && !shipped.length) { out.skipped++; continue; }
     const cap = (rows, more) => rows.length > MAIL.listMax ? [...rows.slice(0, MAIL.listMax), { text: `and ${rows.length - MAIL.listMax} more`, url: more }] : rows;
     const sections = [
-      { title: `Waiting on you (${waiting.length})`, lines: cap(waiting.map(i => ({ text: (i.estimate === 'offered' ? 'Estimate to decide: ' : i.kind === 'change' ? 'To decide: ' : '') + q(i.title), url: itemLink(client.slug, i.id),
-        meta: metaOf(i.project, i.due_date), detail: emailDetail(i.details), action: i.kind === 'question' ? 'Answer in your hub' : 'Decide in your hub' })), link(client.slug, 'waiting')) },
+      { title: `Waiting on you (${waiting.length})`, lines: cap(waiting.map(i => ({ text: (i.estimate === 'offered' ? 'Estimate to decide: ' : i.kind === 'change' ? 'To decide: ' : i.kind === 'problem' ? 'Fixed, please retest: ' : '') + q(i.title), url: itemLink(client.slug, i.id),
+        meta: metaOf(i.project, i.due_date), detail: emailDetail(i.kind === 'problem' ? i.answer || i.details : i.details), action: i.kind === 'question' ? 'Answer in your hub' : i.kind === 'problem' ? 'Retest it' : 'Decide in your hub' })), link(client.slug, 'waiting')) },
       { title: 'In testing', lines: testing.map(r => ({ text: `${oneLine(r.label)}, testing until ${niceDay(r.ends)}`, url: link(client.slug, 'home') })) },
       { title: 'Finished last week', lines: cap(shipped.map(t => ({ text: t, url: link(client.slug, 'backlog') })), link(client.slug, 'backlog')) }
     ].filter(s => s.lines.length);

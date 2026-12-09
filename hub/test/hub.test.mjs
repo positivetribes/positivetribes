@@ -537,3 +537,12 @@ test('an answer that asks something back keeps the question waiting until the cl
   await pt({ done: true });
   assert.equal(flag(), 0);
 });
+
+test('a problem says whether Positive Tribes reported it, so a fixed one waits on the client reporter only', async () => {
+  const { call } = setup();
+  await call('molly@uep.org', '/api/c/uep/items', 'POST', { title: 'Copy link shows nothing', kind: 'problem', tier: 'must', project_id: 1 });
+  await call('eric@positivetribes.org', '/api/c/uep/items', 'POST', { title: 'Logo is blurry', kind: 'problem', tier: 'nice', project_id: 1 });
+  const items = (await (await call('molly@uep.org', '/api/c/uep/items')).json()).items;
+  assert.equal(items.find(i => i.title === 'Copy link shows nothing').added_by_pt, false);
+  assert.equal(items.find(i => i.title === 'Logo is blurry').added_by_pt, true);
+});

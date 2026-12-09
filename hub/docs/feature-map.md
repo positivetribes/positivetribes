@@ -60,13 +60,14 @@ client name heading (`/` focuses it).
 | Old item numbers | `#/<slug>/old/<legacy id>` | old backlog sites' links | `route()` |
 | Answer a question (reply thread) | on a question card | thread of replies (name, date, Positive Tribes tag; own replies have **Edit**, and **Delete reply** sits in the edit form); **Answer** or **Reply** opens answer mode with the cursor in "Add a reply" (or "Your answer"), then a folded "Add a screenshot or file", who answers, "This reply asks the client something back" (pt), "This answers it: close the question", **Post reply** (**Post answer** when it is the first). More options > **Edit question**. A stale save shows "Someone saved a change while you were editing" (or "Someone changed this reply while you were editing") beside the field. Fake thread: #952 | `replyThread`, `editor(item, mode)`, `saveEditor`, `src/replies.js`; `POST /api/c/<slug>/items/<id>/replies`, `PATCH|DELETE .../replies/<replyId>`; `PATCH /api/c/<slug>/items/<id>` with `was` |
 | Status of a change/problem | card status pill picker (pt only) | New / Planned / Built / Not doing | `PATCH ... {status}` |
+| Retest a fixed problem | card of a problem at Fixed, ready to retest, as its reporter (or pt) | "It works, close it" (`PATCH {done}`) or "Still broken" (note form) | `POST /api/c/<slug>/items/<id>/still-broken`, `src/stillbroken.js` |
 | Estimate a change | card **Estimate** button (pt); client sees **Yes, add it to the build** / **After launch** / **Not now** (director or named contact) | `src/estimates.js`; `PUT /api/admin/items/<id>/estimate`, `POST /api/c/<slug>/items/<id>/estimate/decide` |
 | Pick-list estimate | pt: in the estimate form, tick **Optional** on a line, pick **Needs** (a line above) and add a one-line note; client director: tick parts on the card (ticking one ticks what it needs; unticking unticks what needs it, each with a note), running total, **Add N to the build · $X** / **After launch** (when the pick fits 2 hours) / **Not now**; staff see the prices only; approved shows "N of M parts" and greys "Not chosen". Fake: #958 sent, #960 approved | `pickForm`, `pickReadList`, `estimateBlock` in `public/index.html`; `linesFrom`, `chosenFrom`, `decideEstimate` in `src/estimates.js`; decide body `{choice, version, lines: [indexes]}` |
 | Change card under a reply | pt: reply editor (Answer/Reply, or Edit on a reply) **Show a change card under this reply**; everyone sees the card's link and estimate under that reply, deciders get the pick list there. Fake: #959 | `replyChange`, `changeSelect` in `public/index.html`; `change_id` on `POST|PATCH .../replies` (`src/replies.js`) |
 | Screenshots and files | add form or Edit: "Attach files", paste/drop screenshots | `pendingShots()`; `/images`, `/files` routes |
 | Test problems (UAT link) | `#/<slug>/problems` | opens Test problems with the add form, on the project in testing | `route()` |
 | Phase sign-off / testing | home, project phase card while stage is `uat` | sign-off button (director) | `src/index.js` releases routes |
-| Waiting on you | `#/<slug>/waiting` | tab with a count; pt sees "Waiting on them" with per-person counts; project sections folded | `waitingView`, `waitsOnMe` |
+| Waiting on you | `#/<slug>/waiting` | tab with a count; pt sees "Waiting on them" with per-person counts; project sections folded; groups Questions, To retest (fixed problems, for whoever reported them), To decide | `waitingView`, `waitsOnMe`, `retester` |
 | Documents | `#/<slug>/documents` | project folders (collapsed) + General | `documents` |
 | Timeline (client) | `#/<slug>/timeline` | read-only chart of shown entries | `timelineView`, `public/timeline.js`, `clientTimeline` |
 | Plan board | `#/<slug>/plan` | columns of cards; drag or Column picker; Only mine / Hide done; Next for you | `planView`; `GET /api/c/<slug>/boards`, `/cards/<id>` |
@@ -108,7 +109,12 @@ dana@example.org   #/demo/home           "Scheduler"
 dana@example.org   #/demo/backlog        "Which gyms go first" !"Internal draft"
 dana@example.org   #/demo/backlog/955    "Waitlist button"
 dana@example.org   #/demo/problems
-dana@example.org   #/demo/waiting        "Which gyms go first"
+dana@example.org   #/demo/waiting        "Which gyms go first" "To retest" "Copy link shows no message" !"Logo blurry"
+# A test problem says whose move it is: fixed waits on whoever reported it (963, Dana); one we reported waits on no one
+dana@example.org   #/demo/backlog/963    "Waiting on Dana Director to retest" "For you" "found at Test 2, step 6" "Ready to retest" "What we changed" "It works, close it" "Still broken"
+dana@example.org   #/demo/backlog/964    "Positive Tribes is retesting it"
+dana@example.org   #/demo/home           "for you to retest"
+sam@example.org    #/demo/backlog/955    "With Positive Tribes"
 dana@example.org   #/demo/documents      "Scheduler proposal" !"Internal draft"
 dana@example.org   #/demo/timeline
 dana@example.org   #/demo/plan           "Train front desk"
@@ -127,7 +133,7 @@ robin@example.org  #/sample/backlog      "volunteers" !"Which gyms go first"
 # Positive Tribes in a client workspace
 pt@example.org     #/demo/home           "Scheduler"
 pt@example.org     #/demo/backlog        "Which gyms go first"
-pt@example.org     #/demo/waiting
+pt@example.org     #/demo/waiting        "To retest" "Copy link shows no message" !"Logo blurry"
 pt@example.org     #/demo/documents      "Internal draft"
 # Command center
 pt@example.org     #/command
