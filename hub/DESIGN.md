@@ -18,3 +18,15 @@ Why: Eric, 2026-12-08, "it's hard for me to know who this is assigned to"; a pro
 ## Every "waiting on X" state needs a way back
 
 When a state waits on someone, they need an answer for each outcome (done and not done): a fixed problem has "It works, close it" and "Still broken".
+
+## Bell rows
+
+Each bell row about a question, change, problem or request reads: sentence (who did what) / state line / detail / meta.
+
+- State line: muted "#N · Kind ·", then "From → **To**" (bold to-state), or the current state alone when the row's events changed nothing. The arrow and the to-state never break apart or inside themselves (one no-wrap unit). If the item has moved since, add a muted " · now <state>". Screen readers hear "From changed to To".
+- A row's from → to covers only what that row's own events changed: item_states changes within 1 second of them (`STATE_WINDOW` in `src/itemstate.js`; wider windows caught Positive Tribes' own moves a few seconds later). Both bells use the same rule. Known limit: a Positive Tribes change in the same second as a client's edit is credited to the client's row.
+- State words are the card's words. Change: New / Planned ("On the wishlist" for a non-must change) / Built, ready to test / Not doing. Problem: Reported / Fixing / Fixed, ready to retest / Not fixing. Question: Unanswered / Answered. Request: Open. Every kind's closed state is "Closed" (the card's "✓ Closed · …", the "It works, close it" button). Clients see "Ready to retest" / "Ready to test" for built, or "Fixed" for a problem Positive Tribes reported (we retest it).
+- A status row with a from → to says "<who> updated 'X'" (Positive Tribes: "updated 'X'"); the line carries the state. Kept as sentences because they say whose move it is: "'X' is ready for you to test" (only when the client retests) and "<who> says 'X' is still broken".
+- "#N" in a bell row is plain text: the whole row is the link to that item.
+
+Why: Eric, 2026-12-08, "show the hub item for each notification and the status it was and the status it went to". Review 2026-12-08: "Fixed, ready to retest → Fixed" read as no change, and Positive Tribes' own change showed under a client's name.

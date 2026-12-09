@@ -1,6 +1,7 @@
 // Bell notifications for a client's people, read from the events log. Reusable: the rules below are data about
 // actions and kinds, nothing about any one client. Positive Tribes' own bell is the command center Inbox (admin.js).
 import { windowEnd } from './dates.js';
+import { changesSince, shift, stateOf, stateSpan, STATE_WINDOW } from './itemstate.js';
 
 // What a client person hears about. Edits, priority changes, deletes and reordering are left out as noise.
 export const CLIENT_ACTIONS = ['added', 'answered', 'done', 'reopened', 'phase', 'signed_off', 'uat_started', 'live', 'shared', 'idea_status',
@@ -45,21 +46,28 @@ const startFor = (viewer, today) => [addDays(today, -NOTIFY_DAYS), NOTIFY_SINCE,
 
 export async function listForClient(db, viewer, client, today = new Date().toISOString().slice(0, 10)) {
   const marks = CLIENT_ACTIONS.map(() => '?').join(', ');
-  const { results } = await db.prepare(
+  const { results } = await db.prepare( // check-ok: sql ${marks} is only "?" placeholders, one per CLIENT_ACTIONS entry; values are bound
     `SELECT e.id, e.item_id, e.action, e.item_title, e.item_kind, e.detail, e.at,
             COALESCE(NULLIF(e.actor_name, ''), e.actor_email) AS actor,
             (r.event_id IS NOT NULL) AS read, (e.actor_email = '' OR pu.id IS NOT NULL) AS from_pt,
             EXISTS (SELECT 1 FROM items i JOIN users cu ON cu.client_id = i.client_id AND i.added_by IN (cu.name, cu.email)
-                    WHERE i.id = e.item_id AND i.client_id = e.client_id AND e.item_kind NOT IN ('idea', 'release', 'document')) AS client_added
+                    WHERE i.id = e.item_id AND i.client_id = e.client_id AND e.item_kind NOT IN ('idea', 'release', 'document')) AS client_added,
+            it.id AS it_id, it.legacy_id AS it_legacy, it.kind AS it_kind, it.status AS it_status, it.done AS it_done, (it.answer <> '') AS it_answered,
+            it.tier AS it_tier, EXISTS (SELECT 1 FROM users pu2 WHERE pu2.role = 'pt' AND pu2.name = it.added_by) AS it_pt
      FROM events e
      LEFT JOIN notification_reads r ON r.event_id = e.id AND r.user_id = ?
+     LEFT JOIN items it ON it.id = e.item_id AND it.client_id = e.client_id AND e.item_kind IN ('question', 'change', 'problem', 'request')
      LEFT JOIN users pu ON pu.email = e.actor_email AND pu.role = 'pt'
      WHERE e.client_id = ? AND e.at >= ? AND e.actor_email != ? AND e.action IN (${marks}) AND COALESCE(r.cleared, 0) = 0
      ORDER BY e.id DESC LIMIT ?`
   ).bind(viewer.id, client.id, startFor(viewer, today), viewer.email, ...CLIENT_ACTIONS, LIMIT * 2).all();
-  const items = results.filter(worthTelling).slice(0, LIMIT).map(e => ({
+  const shown = results.filter(worthTelling).slice(0, LIMIT);
+  // The item's number and what this event changed it from and to (src/itemstate.js); items only, never ideas or phases.
+  const changes = shown.some(e => e.it_id) ? await changesSince(db, client.id, shift(shown.reduce((m, e) => e.at < m ? e.at : m, shown[0].at), -STATE_WINDOW)) : new Map();
+  const items = shown.map(e => ({
     id: e.id, action: e.action, kind: e.item_kind, title: e.item_title, detail: e.detail, actor: e.actor,
-    fromPt: Boolean(e.from_pt), at: iso(e.at), read: Boolean(e.read), url: linkOf(client.slug, e)
+    fromPt: Boolean(e.from_pt), at: iso(e.at), read: Boolean(e.read), url: linkOf(client.slug, e),
+    ...e.it_id ? { number: e.it_legacy || e.it_id, itemKind: e.it_kind, wish: e.it_kind === 'change' && e.it_tier !== 'must', ptRetests: Boolean(e.it_pt), state: stateSpan(changes.get(e.it_id), stateOf({ kind: e.it_kind, status: e.it_status, done: e.it_done, answered: e.it_answered }), [e.at]) } : {}
   }));
   return { unread: items.filter(i => !i.read).length, items, reminders: await remindersFor(db, client, today) };
 }
