@@ -5,7 +5,7 @@
 // facts sheet. Never another client's data. An item with rule-1 words (sign-in, payments, permissions, health or
 // personal data) is never sent. A draft that states a price, a date or hours is thrown away.
 import Anthropic from '@anthropic-ai/sdk';
-import { PATCH_HOST, mask, escapeTags, screenRule1, costMicroUsd, errorCode } from './patch.js';
+import { PATCH_HOST, mask, escapeTags, screenRule1, costMicroUsd, errorCode, noAiClients, NO_AI_CLIENT } from './patch.js';
 import { InputError, clip } from './triage.js';
 
 export const REPLY_MAX_TOKENS = 900;
@@ -124,7 +124,7 @@ export async function draftReply(env, db, itemId, user) {
   ).bind(item.client_id, item.id, model, facts.version, fields.reply || '', fields.status || '', fields.status_reason || '', fields.confidence || '', fields.note || '',
     fields.screen || '', fields.error || '', fields.input || 0, fields.output || 0, fields.cost || 0, user.email);
 
-  const screen = screenRule1(item.project, item.title, item.details).join(', ');
+  const screen = (await noAiClients(db)).has(item.client_id) ? NO_AI_CLIENT : screenRule1(item.project, item.title, item.details).join(', ');
   if (screen) {
     await record({ screen, error: SCREENED_REPLY }).run();
     return { screened: true, hits: screen };

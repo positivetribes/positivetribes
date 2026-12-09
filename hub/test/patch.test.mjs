@@ -25,6 +25,16 @@ test('rule-1 screen catches sign-in, payments, permissions and health data, and 
   assert.deepEqual(screenRule1('Change the button label to "Save draft"', 'Fix a typo on the home page'), []);
 });
 
+test('the health words include conditions, care and recovery, not only clinical terms', () => {
+  for (const text of ["Show each climber's Parkinson's stage", 'Note tremor on the check-in sheet', 'Add the doctor and emergency contact',
+    'Track an injury at the gym', 'Flag a relapse for the sponsor', 'List caregiver names']) {
+    assert.ok(screenRule1(text).includes('health data'), text);
+  }
+  for (const text of ['Disable the reminder emails', 'Add password recovery to the sign-up page']) {
+    assert.ok(!screenRule1(text).includes('health data'), text);
+  }
+});
+
 test('the model answer is checked field by field', () => {
   assert.equal(parseDecision(JSON.stringify(good())).size, 'M');
   assert.equal(parseDecision(good({ kind: 'fix', size: 'L' })).size, null, 'a size only means something on an improvement');
@@ -183,6 +193,22 @@ test('a request with rule-1 words is never sent to the API and goes straight to 
     // Not tried again.
     assert.equal((await runPatch(env, 'cron')).checked, 0);
     assert.equal(mock.sent.length, 0);
+  } finally { mock.restore(); }
+});
+
+test('a health client\'s request is never sent to the API, even with no rule-1 words', async () => {
+  const { sqlite, env, request, decisions } = setup();
+  sqlite.exec("UPDATE clients SET no_ai_text = 1 WHERE slug = 'uep'");
+  await request(); // the default UEP request
+  await request('safe', 'dana@safe.org', 'Add a waitlist', 'When a meeting is full, let people join a waitlist.'); // check-ok: personal-data made-up test user from setup()
+  const mock = mockModel([good()]);
+  try {
+    const run = await runPatch(env, 'cron');
+    assert.deepEqual([run.checked, run.decided, run.failed], [2, 1, 1]);
+    assert.equal(mock.sent.length, 1, 'only the other client was sent');
+    assert.doesNotMatch(JSON.stringify(mock.sent), /class is full/, 'nothing from the health client');
+    const held = decisions().find(d => d.client_id === 1);
+    assert.deepEqual([held.status, held.error, held.screen_hits], ['failed', SCREENED, 'health client']);
   } finally { mock.restore(); }
 });
 
@@ -462,6 +488,19 @@ test('an item with rule-1 words is never sent to the model', async () => {
     assert.equal(out.screened, true);
     assert.equal(mock.sent.length, 0);
     assert.match(sqlite.prepare('SELECT error FROM patch_replies').get().error, /^screened/);
+  } finally { mock.restore(); }
+});
+
+test('a health client\'s item is never sent for a reply draft', async () => {
+  const { sqlite, env, itemId, addFacts } = replySetup('Show progress by state', 'A thermometer for each state.');
+  await addFacts();
+  sqlite.exec("UPDATE clients SET no_ai_text = 1 WHERE id = 1");
+  const { draftReply } = await import('../src/reply.js');
+  const mock = mockModel([goodReply()]);
+  try {
+    const out = await draftReply(env, env.DB, itemId, { email: ERIC });
+    assert.deepEqual([out.screened, out.hits], [true, 'health client']);
+    assert.equal(mock.sent.length, 0);
   } finally { mock.restore(); }
 });
 
