@@ -24,6 +24,7 @@ How every client's acceptance tests are written, for any project. The client run
 - In Markdown copies: `- [ ] 4.3 Book today's date ...`.
 - Each step says what to do, then what they should see.
 - When steps are added, removed or split, renumber that test and update any "step N" cross-references in it.
+- Made-up test data with dates (bookings, missed dates, deadlines) must still work after the testing window ends: set any upcoming date the client opens after the window's last day, and say in the step which date to open. (UEP Test 15 pointed at Dec 6, which passed mid-test; hub #286.)
 
 Why: a client counting checkboxes cites the wrong step, and a long label like "UAT4.11.1" is more than they need (UEP, hub idea 10, 2026-12-09).
 
