@@ -78,7 +78,7 @@ const SCREEN = [
   ['permissions', /\b(permission|roles?\b|access\b|admin(istrator)?\b|who can (see|view|edit)|visibility|private)/i],
   ['payments', /\b(payments?|pay\b|paid|card\b|credit card|debit|stripe|paypal|venmo|bank|invoice|billing|refund|checkout)/i],
   ['donations', /\b(donat(e|ion|ions|ing)|gift aid|pledge)/i],
-  ['health data', /\b(health|medical|diagnos|medication|medicine|prescription|hipaa|therapy|therap|treatment|clinic|patient|symptom|doctor|nurse|hospital|injur|disab|wheelchair|mobility aid|allerg|seizure|tremor|parkinson|dementia|alzheimer|diabet|cancer|stroke|surgery|recovery|relapse|sobriety|addiction|overdose|mental health|depress|anxiety|emergency contact|caregiver|care partner)/i],
+  ['health data', /\b(health|medical|diagnos|medication|medicine|prescription|hipaa|therap|treatment|clinic|patient|symptom|doctor|nurse|hospital|injur|disabilit|wheelchair|mobility aid|allerg|seizure|tremor|parkinson|dementia|alzheimer|diabet|cancer|stroke|surgery|in recovery|relapse|sobriety|addiction|overdose|mental health|depress|anxiety|emergency contact|caregiver|care partner)/i],
   ['personal data', /\b(ssn|social security|date of birth|birth ?date|d\.?o\.?b\b|driver'?s licen[cs]e|passport|home address)/i]
 ];
 

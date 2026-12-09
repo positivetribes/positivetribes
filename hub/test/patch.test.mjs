@@ -30,6 +30,9 @@ test('the health words include conditions, care and recovery, not only clinical 
     'Track an injury at the gym', 'Flag a relapse for the sponsor', 'List caregiver names']) {
     assert.ok(screenRule1(text).includes('health data'), text);
   }
+  for (const text of ['Disable the reminder emails', 'Add password recovery to the sign-up page']) {
+    assert.ok(!screenRule1(text).includes('health data'), text);
+  }
 });
 
 test('the model answer is checked field by field', () => {
