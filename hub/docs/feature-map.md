@@ -107,6 +107,7 @@ a blank screen, or missing text. Add a line whenever a screen is added.
 # Client people
 dana@example.org   #/demo/home           "Scheduler"
 dana@example.org   #/demo/backlog        "Which gyms go first" !"Internal draft"
+dana@example.org   #/demo/backlog        "Added by you"
 dana@example.org   #/demo/backlog/955    "Waitlist button"
 dana@example.org   #/demo/problems
 dana@example.org   #/demo/waiting        "Which gyms go first" "To retest" "Copy link shows no message" !"Logo blurry"

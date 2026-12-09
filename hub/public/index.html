@@ -828,7 +828,9 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   const waitsOnClient = i => Boolean((i.estimate && i.estimate.status === 'offered') || (i.owner && !ownedBy(i, firstName()) && (openQuestion(i) || undecided(i)))
     || (retester(i) && !reportedBy(i, firstName())));
   const waitingList = () => open(state.items).filter(viewer().role === 'pt' && !state.preview ? waitsOnClient : waitsOnMe);
-  const shownBy = (i, key) => key === 'all' || (key === 'yours' ? waitsOnMe(i) : i.phase === key);
+  // Items the viewer added themselves (UEP idea 11: find your own items quickly).
+  const addedByMe = i => Boolean(viewer().name) && (i.added_by || '').trim().toLowerCase() === viewer().name.trim().toLowerCase();
+  const shownBy = (i, key) => key === 'all' || (key === 'yours' ? waitsOnMe(i) : key === 'mine' ? addedByMe(i) : i.phase === key);
   // Nice-to-have and idea suggestions are the Wishlist: listed, never counted in badges, weighed at each phase review.
   const isWish = i => i.kind === 'change' && i.tier !== 'must';
   const tally = items => open(items).filter(i => !isWish(i));
@@ -2298,9 +2300,11 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     // Newest first: most recently answered (or edited) on top.
     const finished = mine.filter(i => i.done).sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || '') || b.id - a.id);
     const doneLabel = DONE_WORD[kind][0].toUpperCase() + DONE_WORD[kind].slice(1);
-    const showOptions = [['all', 'All open'], ...(isPt && !state.preview ? [] : [['yours', 'Waiting on you']]), ...PHASES, ['done', doneLabel]];
+    // Problems and help requests have no phases, so they only get the people filters.
+    const phased = kind !== 'problem' && kind !== 'request';
+    const showOptions = [['all', 'All open'], ...(isPt && !state.preview ? [] : [['yours', 'Waiting on you']]), ['mine', 'Added by you'], ...(phased ? [...PHASES, ['done', doneLabel]] : [])];
     const phaseCount = key => key === 'done' ? finished.length : open(mine).filter(i => shownBy(i, key)).length;
-    const showBy = kind !== 'problem' && kind !== 'request' && mine.length > 0 && h('div', { class: 'show-by' },
+    const showBy = mine.length > 0 && showOptions.some(([key]) => key !== 'all' && phaseCount(key) > 0) && h('div', { class: 'show-by' },
       h('label', { for: 'show-by' }, 'Show'),
       h('select', { id: 'show-by', onchange: e => { state.filter = e.target.value; render(); } },
         showOptions.filter(([key]) => key === 'all' || key === filter || phaseCount(key) > 0)
@@ -2371,9 +2375,11 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
           h('h3', { class: 'sub' }, h('span', { class: 'pill ' + key }, label), h('span', { class: 'meaning' }, tiers.find(t => t[0] === key)[2])),
           ...active.map(i => card(i, group, isPt))]))));
     }
-    if (finished.length) {
-      nodes.push(h('details', { class: 'done-list', ...(fresh.length ? { open: true } : {}) }, h('summary', {}, doneLabel + ' (' + finished.length + ')'),
-        h('div', { class: 'stack' }, finished.map(i => card(i, finished, isPt)))));
+    // Under "Added by you" the finished fold lists only the viewer's own items too.
+    const doneShown = filter === 'mine' ? finished.filter(addedByMe) : finished;
+    if (doneShown.length) {
+      nodes.push(h('details', { class: 'done-list', ...(fresh.length ? { open: true } : {}) }, h('summary', {}, doneLabel + ' (' + doneShown.length + ')'),
+        h('div', { class: 'stack' }, doneShown.map(i => card(i, doneShown, isPt)))));
     }
     return h('div', { class: 'stack' }, nodes);
   }
@@ -2514,8 +2520,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   // the item is saved or cancelled, and never leaves the browser. Screenshots are not kept (the leave warning covers them).
   const draftKey = form => 'hub-draft:' + state.slug + ':' + (state.project ?? '') + ':' + form;
   const hasDraft = form => !!store.get(draftKey(form));
-  function keepDraft(form, el, fields) {
-    const key = draftKey(form);
+  function keepDraft(form, el, fields, key = draftKey(form)) {
     try { const saved = JSON.parse(store.get(key) || '{}'); for (const [name, f] of Object.entries(fields)) if (saved[name]) { f.value = saved[name]; f.dispatchEvent(new Event('change')); } } catch {}
     const save = () => { const v = {}; for (const [name, f] of Object.entries(fields)) if (f.value.trim()) v[name] = f.value; store.set(key, Object.keys(v).length ? JSON.stringify(v) : ''); };
     el.addEventListener('input', save); el.addEventListener('change', save);
@@ -3114,6 +3119,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     return h('div', { class: 'stack' }, nodes);
   }
   function ideaForm() {
+    let dropDraft = () => {};
     const title = h('input', { type: 'text', maxlength: 160, required: true, id: 'i-title' });
     const details = h('textarea', { maxlength: 2000, id: 'i-details' });
     const tier = h('select', { id: 'i-tier' }, IDEA_TIERS.map(([k, l]) => h('option', { value: k, ...(k === 'nice' ? { selected: true } : {}) }, l)));
@@ -3133,6 +3139,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       try {
         const created = await api('/ideas', post({ title: title.value, details: details.value, tier: tier.value }));
         state.ideas = created.ideas;
+        dropDraft();
         try { for (const f of state.ideaFiles) state.ideas = (await uploadShot('/api/ideas/' + created.id + '/images', f.blob)).ideas; }
         finally { state.ideaFiles.forEach(f => URL.revokeObjectURL(f.url)); state.ideaFiles = []; render(); }
       } catch (err) { showError(err.message); button.disabled = false; button.textContent = 'Send idea'; }
@@ -3143,6 +3150,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       h('div', { class: 'row' }, h('div', {}, h('label', { for: 'i-tier' }, 'How much does it matter?'), tier)),
       h('div', {}, h('button', { class: 'btn', type: 'submit' }, 'Send idea')));
     form.addEventListener('paste', e => { const files = pastedImages(e); if (files.length) { e.preventDefault(); take(files); } });
+    // The typed idea is kept like an add form's draft, so stepping away for a screenshot doesn't lose it (UEP idea 11).
+    dropDraft = keepDraft('idea', form, { title, details, tier }, 'hub-draft:idea');
     return form;
   }
   const shotList = (i, remove) => i.images.length > 0 && h('div', { class: 'shots' }, i.images.map((id, n) => h('div', { class: 'shot' },
