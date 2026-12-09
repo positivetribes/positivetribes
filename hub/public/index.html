@@ -43,6 +43,7 @@ p{margin:0}
 .brand svg{width:30px;height:30px}.brand circle{fill:currentColor}.brand .core{fill:var(--client)}
 .tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .who{color:var(--muted);font-size:15px}
+.nowrap{white-space:nowrap}
 .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .bell-wrap{position:relative}
 .bell{position:relative;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
@@ -172,6 +173,7 @@ nav.tabs a[aria-current=page]{color:var(--ink);border-color:var(--client)}
 .status-line>summary .ok-dot{width:10px;height:10px;border-radius:50%;background:#2e8b57;flex:none}
 .support-line{margin:4px 2px 0}
 .support-line a{color:inherit;text-underline-offset:2px}
+.uat .what a{color:inherit;font-weight:600;text-underline-offset:2px}
 .status-line>summary .more{margin-left:auto;font-size:14px;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
 .status-line[open]>summary .more{display:none}
 .status-line .docs{margin-top:10px}
@@ -275,7 +277,7 @@ dialog.shot-view .bar{justify-content:flex-end;margin-bottom:8px}
 .pill.due{text-transform:none;letter-spacing:0;font-weight:600;background:var(--soft);color:var(--ink)}.pill.due.late{background:var(--must-bg);color:var(--must)}
 .pill.kind{text-transform:none;letter-spacing:0;font-weight:600;background:transparent;border:1px solid var(--ink);color:var(--ink)}
 details.waiting{border-top:1px solid var(--line);padding-top:12px}details.waiting>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:10px}details.waiting>summary::-webkit-details-marker{display:none}details.waiting>summary::before{content:'\25B8';font-size:18px;color:var(--rust);transition:transform .15s}details.waiting[open]>summary::before{transform:rotate(90deg)}section.waiting h2,details.waiting h2{margin:0;font-size:22px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}section.waiting h2 .count,details.waiting h2 .count{font-family:var(--font);font-size:14px;color:var(--muted);font-weight:400}
-section.waiting h3.sub,details.waiting h3.sub{margin-top:8px}
+section.waiting h3.sub,details.waiting h3.sub{margin-top:24px;margin-bottom:8px}
 .seg .n{display:inline-block;margin-left:6px;min-width:20px;padding:0 6px;border-radius:99px;background:var(--soft);color:var(--ink);font-size:12px;line-height:20px;text-align:center}
 .seg button[aria-pressed=true] .n{background:var(--bg);color:var(--ink)}
 .seg button.zero:not([aria-pressed=true]){color:var(--muted);font-weight:500}
@@ -799,12 +801,21 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   // back. The Monday email (src/clientmail.js) uses the same rule.
   const openQuestion = i => i.kind === 'question' && (!i.answer || Boolean(i.asks_back));
   const named = (i, name) => (openQuestion(i) || undecided(i)) && ownedBy(i, name);
+  // A problem we fixed ("Fixed, ready to retest") waits on whoever reported it, unless Positive Tribes reported it. On a
+  // problem `owner` is where it happened (a test step), never a person, so the reporter is the one to retest.
+  const retest = i => i.kind === 'problem' && !i.done && i.status === 'built';
+  const retester = i => retest(i) && !i.added_by_pt ? i.added_by || '' : '';
+  const reportedBy = (i, name) => { const want = nameWords(name), have = nameWords(retester(i)); return want.length > 0 && want.every(w => have.includes(w)); };
+  // Who an item waits on, for the per-person counts: a fixed problem's retester by first name (questions are usually
+  // named that way, so one person isn't listed twice), otherwise its owner.
+  const waitsOnName = i => i.kind === 'problem' ? retester(i).split(/\s+/)[0] : i.owner;
   const waitsOnMe = i => Boolean(
     (i.estimate && i.estimate.status === 'offered' && (state.preview ? state.preview.decides : i.estimate.can_decide))
-    || named(i, firstName()));
-  // Positive Tribes (not previewing) sees everything waiting on the client's people: offered estimates and anything named
-  // for someone other than the viewer.
-  const waitsOnClient = i => Boolean((i.estimate && i.estimate.status === 'offered') || (i.owner && !ownedBy(i, firstName()) && (openQuestion(i) || undecided(i))));
+    || named(i, firstName()) || reportedBy(i, firstName()));
+  // Positive Tribes (not previewing) sees everything waiting on the client's people: offered estimates, anything named
+  // for someone other than the viewer, and fixed problems for their reporters to retest.
+  const waitsOnClient = i => Boolean((i.estimate && i.estimate.status === 'offered') || (i.owner && !ownedBy(i, firstName()) && (openQuestion(i) || undecided(i)))
+    || (retester(i) && !reportedBy(i, firstName())));
   const waitingList = () => open(state.items).filter(viewer().role === 'pt' && !state.preview ? waitsOnClient : waitsOnMe);
   const shownBy = (i, key) => key === 'all' || (key === 'yours' ? waitsOnMe(i) : i.phase === key);
   // Nice-to-have and idea suggestions are the Wishlist: listed, never counted in badges, weighed at each phase review.
@@ -1324,12 +1335,24 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       })));
   }
 
+  // Sign-off blockers by whose move they are: with Positive Tribes, the viewer's to retest (a link), someone else's to retest.
+  function blockers(list) {
+    const ours = list.filter(i => !retest(i) || !retester(i)).length;
+    const mine = list.filter(i => reportedBy(i, firstName())).length;
+    const others = list.length - ours - mine;
+    return [ours && (ours === list.length && ours === 1 ? 'it\u2019s with Positive Tribes' : ours + ' with Positive Tribes'),
+      mine && h('a', { href: link('waiting') }, mine + ' for you to retest'),
+      others && others + ' waiting on a retest'].filter(Boolean);
+  }
+
   // ---- Home: what happens next ----
   function home() {
     const mine = sortWaiting(open(state.items).filter(i => i.kind === 'question' && ownedBy(i, firstName())));
-    // The next-step queue: the first must-have question leads, then the rest in waiting order; with no questions, a must-fix problem.
+    // The next-step queue: the first must-have question leads, then the rest in waiting order, then fixed problems the
+    // viewer retests (a problem still with Positive Tribes is never the viewer's next step).
     const lead = mine.find(i => i.tier === 'must') || mine[0];
-    const queue = lead ? [lead, ...mine.filter(i => i !== lead)] : open(state.items).filter(i => i.kind === 'problem' && i.tier === 'must').slice(0, 1);
+    const retests = sortWaiting(open(state.items).filter(i => reportedBy(i, firstName())));
+    const queue = [...(lead ? [lead, ...mine.filter(i => i !== lead)] : []), ...retests];
     const testingNow = state.releases.some(r => r.stage === 'uat');
     // Positive Tribes' own view: nothing is named for Eric, so say what is waiting on the client instead of "all caught up".
     const theirs = viewer().role === 'pt' && !state.preview ? waitingList().length : 0;
@@ -1532,7 +1555,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       details.textContent = f.details || '';
       details.hidden = !f.details;
       go.href = link('backlog', f.id);
-      go.textContent = f.kind === 'question' ? 'Answer this' : 'See the problem';
+      go.textContent = f.kind === 'question' ? 'Answer this' : retest(f) ? 'Retest this' : 'See the problem';
       count.textContent = (at + 1) + ' of ' + queue.length;
     };
     const step = d => { at = (at + d + queue.length) % queue.length; Object.assign(state, { focusId: queue[at].id, focusAt: at }); show(true); };
@@ -1568,7 +1591,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const ptOwn = viewer().role === 'pt' && !state.preview;
     return h('div', { class: 'card' }, h('h2', {}, ptOwn ? 'Waiting on them' : 'Waiting on you'),
       h('ul', { class: 'list' }, rest.slice(0, 5).map(i => h('li', {}, h('a', { href: link('backlog', i.id) },
-        h('span', { class: 'pill ' + i.tier }, TIER_NAMES[i.kind].find(t => t[0] === i.tier)[1]), h('span', {}, i.title), i.due_date && h('span', { class: 'meta' }, ' · due ' + shortDate(i.due_date)))))),
+        h('span', { class: 'pill ' + i.tier }, TIER_NAMES[i.kind].find(t => t[0] === i.tier)[1]), h('span', {}, (retest(i) ? 'Retest: ' : '') + i.title), i.due_date && h('span', { class: 'meta' }, ' · due ' + shortDate(i.due_date)))))),
       h('p', {}, h('a', { class: 'btn ghost small', href: link('waiting') }, all.length > 1 ? 'See all ' + all.length + ', by project' : 'See it with its project')));
   }
 
@@ -1592,29 +1615,28 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const left = soonest ? daysUntil(soonest) : null;
     const when = left === null ? '' : left < 0 ? 'was due ' + shortDate(soonest) : left === 0 ? 'due today' : left === 1 ? 'due tomorrow' : 'due ' + longDate(soonest) + ' (in ' + left + ' days)';
     const projects = state.projects.filter(p => items.some(i => i.project_id === p.id));
-    const owners = ptOwn ? [...new Set(items.map(i => i.owner).filter(Boolean))] : [];
+    const owners = ptOwn ? [...new Set(items.map(waitsOnName).filter(Boolean))] : [];
     const summary = h('div', { class: 'card' },
       h('div', { class: 'label' }, ptOwn ? 'Waiting on them' : 'Waiting on you'),
       h('h2', {}, items.length + (items.length === 1 ? ' thing' : ' things') + (projects.length > 1 ? ' across ' + projects.length + ' projects' : '')),
       soonest && h('p', {}, h('b', {}, onSoonest === items.length ? (items.length === 1 ? 'It is ' : 'All are ') + when + '.' : onSoonest + ' ' + when + '.')),
-      ptOwn && owners.length > 0 && h('p', { class: 'muted' }, owners.map(o => o + ' ' + items.filter(i => i.owner === o).length).join(' \u00b7 ')),
-      h('p', { class: 'muted' }, ptOwn ? 'Questions and decisions named for the client\u2019s people, and estimates waiting for approval.'
-        : 'Answer each question here when you can. Changes to decide are listed so we can talk them through; an estimate can be approved right on its card.'));
+      ptOwn && (owners.length > 0 || items.some(i => !waitsOnName(i))) && h('p', { class: 'muted' }, [...owners.map(o => o + ' ' + items.filter(i => waitsOnName(i) === o).length),
+        ...(items.filter(i => !waitsOnName(i)).length ? [items.filter(i => !waitsOnName(i)).length + ' estimate' + (items.filter(i => !waitsOnName(i)).length === 1 ? '' : 's') + ' to approve'] : [])].join(' \u00b7 ')),
+      h('p', { class: 'muted' }, ptOwn ? 'Questions and decisions named for the client\u2019s people, fixed problems for whoever reported them to retest, and estimates waiting for approval.'
+        : 'Answer each question here when you can. Retest each fixed problem: close it if it works, or tell us it\u2019s still broken. Changes to decide are listed so we can talk them through; an estimate can be approved right on its card.'));
     const sections = projects
       .map(p => ({ p, mine: items.filter(i => i.project_id === p.id) }))
       .sort((a, b) => (a.mine[0].due_date || '9999').localeCompare(b.mine[0].due_date || '9999'))
       .map(({ p, mine }) => {
-        const asks = mine.filter(i => i.kind !== 'change');
-        const decide = mine.filter(i => i.kind === 'change');
+        // Questions, fixed problems to retest, then changes to decide; a lone Questions group needs no heading.
+        const groups = [['Questions', mine.filter(i => i.kind !== 'change' && i.kind !== 'problem')], ['To retest', mine.filter(i => i.kind === 'problem')],
+          ['To decide', mine.filter(i => i.kind === 'change')]].filter(([, list]) => list.length);
         // Collapsed by default so the page reads as a short list of projects; open state survives re-renders.
         const open = (state.waitOpen || {})[p.id] || mine.some(i => i.id === state.flash);
         const first = mine.find(i => i.due_date);
         return h('details', { class: 'waiting stack', ...(open ? { open: true } : {}), ontoggle: e => { state.waitOpen = { ...(state.waitOpen || {}), [p.id]: e.target.open }; } },
           h('summary', {}, h('h2', {}, p.name, h('span', { class: 'count' }, mine.length + (mine.length === 1 ? ' item' : ' items') + (first ? ' \u00b7 due ' + shortDate(first.due_date) : '')))),
-          asks.length > 0 && decide.length > 0 && h('h3', { class: 'sub' }, 'Questions'),
-          asks.map(i => card(i, mine, isPt)),
-          decide.length > 0 && h('h3', { class: 'sub' }, 'To decide'),
-          decide.map(i => card(i, mine, isPt)));
+          ...groups.flatMap(([title, list]) => [(groups.length > 1 || title !== 'Questions') && h('h3', { class: 'sub' }, title), ...list.map(i => card(i, mine, isPt))]));
       });
     return h('div', { class: 'stack' }, summary, ...sections);
   }
@@ -2214,7 +2236,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         h('h2', {}, phaseName(r) + ' testing and sign-off'),
         r.uat_due && h('p', { class: 'muted' }, 'Due ' + longDate(r.uat_due) + ' (' + r.uat_days + (business ? ' business days' : ' days') + ' from ' + shortDate(r.uat_started) + ')'),
         acceptance && h('p', { class: 'meta' }, acceptance),
-        blocking.length ? h('p', { class: 'meta' }, blocking.length + ' problem' + (blocking.length === 1 ? '' : 's') + ' must be fixed before sign-off.')
+        blocking.length ? h('p', { class: 'meta' }, blocking.length + ' problem' + (blocking.length === 1 ? '' : 's') + ' must be fixed before sign-off: ',
+          ...blockers(blocking).flatMap((part, n, all) => [part, n < all.length - 1 ? ', ' : '.']))
           : problems.length ? h('p', { class: 'meta' }, problems.length + ' open problem' + (problems.length === 1 ? '' : 's') + ', none blocking sign-off.')
           : !acceptance && h('p', { class: 'meta' }, 'No open problems.'),
         waiting && h('p', { class: 'meta' }, phaseName(waiting) + ' is built and starts testing as soon as ' + phaseName(r) + ' is signed off.')),
@@ -2593,16 +2616,25 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const movable = !item.done && state.filter !== 'yours' && state.view !== 'waiting';
     const left = !item.done && item.due_date ? daysUntil(item.due_date) : null;
     const duePill = left !== null && h('span', { class: 'pill due' + (left < 0 ? ' late' : '') }, left < 0 ? 'Overdue · ' + shortDate(item.due_date) : left === 0 ? 'Due today' : 'Due ' + shortDate(item.due_date));
-    const date = shortDate(item.created_at.slice(0, 10));
+    const date = shortDate(mtDay(item.created_at));
     // Long answers show a few lines first; the rest is one click away.
     const long = item.answer && (item.answer.length > 320 || item.answer.split('\n').length > 4);
     const answerText = item.answer && h('p', { class: long ? 'clamp' : '' }, item.answer);
     // Whose move it is, in plain words: who it waits on (or where a problem happened), who asked, and when.
     // A change with a proposal coming or sent is on Positive Tribes, not on whoever the card names, so it never says "Waiting on" them.
     const proposing = item.kind === 'change' && item.proposal_state && !item.done;
+    // An open problem always says whose move it is (Eric, 2026-12-08: "it's hard for me to know who this is assigned to"):
+    // with Positive Tribes until it's fixed, then waiting on whoever reported it to retest. Where it happened (owner) follows.
+    const pt = () => h('b', {}, 'Positive Tribes');
+    const problemMove = item.kind === 'problem' && !item.done
+      ? (retest(item) ? (retester(item) ? ['Waiting on ', h('b', {}, retester(item)), ' to retest \u00b7 '] : [pt(), ' is retesting it \u00b7 '])
+        : item.status === 'planned' ? [pt(), ' is fixing it \u00b7 '] : ['With ', pt(), ' \u00b7 '])
+      : [];
+    const nowrap = t => h('span', { class: 'nowrap' }, t);
     const who = proposing ? [item.proposal_state === 'sent' ? 'Proposal sent by Positive Tribes \u00b7 ' : 'Positive Tribes is writing the proposal \u00b7 ']
+      : item.kind === 'problem' ? [...problemMove, ...(item.owner ? [nowrap('found at ' + item.owner), ' \u00b7 '] : [])]
       : item.owner
-      ? (item.kind === 'problem' ? [h('b', {}, item.owner), ' · '] : [item.done ? (item.kind === 'question' ? 'Closed \u00b7 answered by ' : 'Closed \u00b7 ') : 'Waiting on ', item.done && item.kind !== 'question' ? null : h('b', {}, item.owner), ' · '])
+      ? [item.done ? (item.kind === 'question' ? 'Closed \u00b7 answered by ' : 'Closed \u00b7 ') : 'Waiting on ', item.done && item.kind !== 'question' ? null : h('b', {}, item.owner), ' · ']
       : [];
     // Open items sit under their priority heading already, so only finished ones carry a status pill.
     // Changes and problems also show where they stand: our reply, ready to test, or not doing. A new one is flagged
@@ -2611,7 +2643,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const declined = tracked && item.status === 'declined';
     const statusPill = tracked && !(item.done && !declined) && (item.status === 'new'
       ? isPt && !item.answer && h('span', { class: 'pill status reply' }, 'Needs a reply')
-      : h('span', { class: 'pill status ' + item.status }, !isPt && item.status === 'built' ? 'Ready to test' : statusName(item)));
+      : h('span', { class: 'pill status ' + item.status }, !isPt && item.status === 'built' ? (item.kind === 'problem' ? (retester(item) ? 'Ready to retest' : 'Fixed') : 'Ready to test') : statusName(item)));
     const shipsIn = tracked && item.release_id && !item.done && h('span', { class: 'pill phase' }, 'Ships in ' + phaseName({ name: item.release_name, number: item.release_number }));
     // On Waiting on you there are no priority headings, so each open card carries its priority.
     const tierPill = state.view === 'waiting' && !item.done && h('span', { class: 'pill ' + item.tier }, tiers.find(t => t[0] === item.tier)[1]);
@@ -2636,6 +2668,24 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const picksHere = i => Boolean(i && i.kind === 'change' && i.estimate && i.estimate.status === 'offered' && i.estimate.pick && i.estimate.can_decide && !state.preview);
     const picking = picksHere(item) || (item.replies || []).some(r => r.change_id && picksHere(state.items.find(i => i.id === r.change_id)))
       || Boolean(settleReply(item)) || state.estimating === item.id;
+    // A fixed problem's retester (its reporter, or Positive Tribes) answers it in one tap: it works (close it), or it's
+    // still broken (back to Positive Tribes with a note, src/stillbroken.js). Edit goes quiet, into More options.
+    const retesting = retest(item) && !locked && !state.preview && (isPt || reportedBy(item, firstName()));
+    const editButton = cls => h('button', { class: cls, type: 'button', id: 'act-' + item.id, onclick: () => { state.editing = item.id; state.editMode = item.kind === 'question' && !item.done ? 'answer' : 'all'; state.moreOpen = null; state.conflict = null; render(); const f = $('e-reply'); if (f) f.focus(); } }, item.kind === 'question' && !item.done ? ((item.replies || []).length ? 'Reply' : 'Answer') : isPt && item.kind === 'change' && !item.answer ? 'Reply' : 'Edit');
+    const brokenForm = state.broken === item.id && h('form', { class: 'stack broken-form', onsubmit: async e => {
+      e.preventDefault();
+      const box = $('broken-' + item.id), note = box.value.trim();
+      const say = m => { const el = $('broken-err-' + item.id); el.textContent = m; el.hidden = !m; };
+      if (!note) { say('Say what still goes wrong, so we know what to look at.'); box.focus(); return; }
+      say('');
+      try { const data = await api(base() + '/items/' + item.id + '/still-broken', post({ note })); state.items = data.items; state.broken = null; render(); const b = $('act-' + item.id); if (b) b.focus(); }
+      catch (err) { say(err.message); box.focus(); }
+    } },
+      h('label', { for: 'broken-' + item.id }, 'What still goes wrong?'),
+      h('textarea', { id: 'broken-' + item.id, rows: 3, maxlength: 600, required: true, 'aria-describedby': 'broken-err-' + item.id, placeholder: 'What you did, and what happened' }),
+      h('p', { class: 'error', id: 'broken-err-' + item.id, role: 'alert', hidden: true }),
+      h('div', { class: 'actions' }, h('button', { class: 'btn small', type: 'submit' }, 'Send it back to Positive Tribes'),
+        h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.broken = null; render(); const b = $('broken-btn-' + item.id); if (b) b.focus(); } }, 'Cancel')));
     const more = !item.done || isPt ? h('details', { class: 'more-actions', ...(state.moreOpen === item.id ? { open: true } : {}), ontoggle: e => { if (e.target.open) state.moreOpen = item.id; else if (state.moreOpen === item.id) state.moreOpen = null; } },
       h('summary', {}, 'More options'),
       h('div', { class: 'stack' },
@@ -2650,6 +2700,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
           // and whoever asked it (2026-12-05; JG's Glenn had overwritten question text from the answer form twice).
           item.kind === 'question' && !item.done && !state.preview && (isPt || (item.added_by && item.added_by === viewer().name)) &&
             h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.editing = item.id; state.editMode = 'question'; state.moreOpen = null; state.conflict = null; render(); } }, 'Edit question'),
+          retesting && editButton('btn ghost small'),
           h('span', { class: 'spacer' }),
           isPt && !state.preview && h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.giving = item.id; render(); } }, 'Log donated time'),
           isPt && !state.preview && item.kind === 'change' && !(item.requirement_refs && item.requirement_refs.length) && (!item.estimate || item.estimate.status === 'withdrawn') && h('button', { class: 'btn ghost small', type: 'button', onclick: () => {
@@ -2673,18 +2724,25 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       item.details && h('p', { class: 'muted' }, item.details),
       itemShotList(item),
       itemFileList(item),
-      item.kind === 'question' ? replyThread(item) : item.answer && h('div', { class: 'answer' }, h('b', {}, item.kind === 'change' ? 'Our reply' : item.done ? (item.kind === 'problem' ? 'Fix' : 'Answer') : item.asks_back ? 'Our answer, and a question for you' : 'What we know so far',
+      item.kind === 'question' ? replyThread(item) : item.answer && h('div', { class: 'answer' }, h('b', {}, item.kind === 'change' ? 'Our reply' : item.done ? (item.kind === 'problem' ? 'Fix' : 'Answer') : retest(item) ? 'What we changed' : item.asks_back ? 'Our answer, and a question for you' : 'What we know so far',
         item.answer_date && h('span', { class: 'answer-date' }, ' · ' + answerDay(item.answer_date))), answerText,
         long && h('button', { type: 'button', class: 'show-all', onclick: e => { const shut = answerText.classList.toggle('clamp'); e.target.textContent = shut ? 'Show all' : 'Show less'; } }, 'Show all')),
       careBlock(item, isPt),
       estimateBlock(item),
       donatedBlock(item),
-      h('div', { class: 'who' }, who, (item.kind === 'question' ? 'asked by ' : 'added by ') + (item.added_by || 'someone') + ', ' + date),
-      h('div', { class: 'actions' },
-        h('button', { class: 'btn small' + (picking ? ' ghost' : ''), type: 'button', id: 'act-' + item.id, onclick: () => { state.editing = item.id; state.editMode = item.kind === 'question' && !item.done ? 'answer' : 'all'; state.conflict = null; render(); const f = $('e-reply'); if (f) f.focus(); } }, item.kind === 'question' && !item.done ? ((item.replies || []).length ? 'Reply' : 'Answer') : isPt && item.kind === 'change' && !item.answer ? 'Reply' : 'Edit'),
+      h('div', { class: 'who' }, who, item.kind === 'problem'
+        ? (retester(item) && retester(item) === item.added_by ? ['reported ', nowrap(date)] : ['reported by ' + (item.added_by || 'someone') + ', ', nowrap(date)])
+        : (item.kind === 'question' ? 'asked by ' : 'added by ') + (item.added_by || 'someone') + ', ' + date),
+      retesting ? h('div', { class: 'actions' },
+        h('button', { class: 'btn small' + (isPt && retester(item) ? ' ghost' : ''), type: 'button', onclick: () => act(base() + '/items/' + item.id, patch({ done: true })) }, 'It works, close it'),
+        state.broken !== item.id && h('button', { class: 'btn ghost small', type: 'button', id: 'broken-btn-' + item.id, onclick: () => { state.broken = item.id; render(); const f = $('broken-' + item.id); if (f) f.focus(); } }, 'Still broken'),
+        picker)
+      : h('div', { class: 'actions' },
+        editButton('btn small' + (picking ? ' ghost' : '')),
         !declined && !locked && h('button', { class: 'btn ghost small', type: 'button', onclick: () => act(base() + '/items/' + item.id, patch({ done: !item.done })) }, item.done ? 'Reopen' : 'Mark ' + DONE_WORD[item.kind]),
         picker,
         isPt && item.kind === 'change' && !item.done && !item.estimate && !reqRefs(item).length && !item.proposal_state && state.estimating !== item.id && h('button', { class: 'btn ghost small', type: 'button', onclick: () => { state.estimating = item.id; render(); } }, 'Estimate')),
+      brokenForm,
       more,
       state.confirming === item.id && h('div', { class: 'confirm', role: 'alert' }, h('span', {}, 'Delete this for everyone? This cannot be undone.'),
         h('button', { class: 'btn small danger ghost', type: 'button', onclick: () => { state.confirming = null; act(base() + '/items/' + item.id, { method: 'DELETE' }); } }, 'Delete'),
@@ -3167,7 +3225,8 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         case 'live': return `${i.title} is live`;
         case 'shared': return `New ${DOC_WORD[i.detail] || 'document'} shared with you: ${q(i.title)}`;
         case 'idea_status': return `Positive Tribes replied to your hub idea ${q(i.title)}`;
-        case 'status': return i.detail === 'Built, ready to test' || i.detail === 'Fixed, ready to retest' ? `${q(i.title)} is ready for you to test` : `${q(i.title)} is now: ${i.detail}`;
+        case 'status': return i.detail === 'Built, ready to test' || i.detail === 'Fixed, ready to retest' ? `${q(i.title)} is ready for you to test`
+          : /^Still broken/.test(i.detail) ? `${who} says ${q(i.title)} is still broken` : `${q(i.title)} is now: ${i.detail}`;
         case 'triaged': return `${who} sorted your request ${q(i.title)}`;
         case 'confirmed': return `${who} confirmed ${q(i.title)}`;
         case 'declined': return `${who} chose not to go ahead with ${q(i.title)}`;
@@ -3194,7 +3253,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         added: i.kind === 'idea' ? `suggested a hub idea ${q(i.title)}` : i.kind === 'question' ? `asked ${q(i.title)}` : `added a ${KIND_WORD[i.kind] || 'item'} ${q(i.title)}`,
         answered: `answered ${q(i.title)}`, done: `marked ${q(i.title)} ${done(i)}`, reopened: `reopened ${q(i.title)}`,
         signed_off: `signed off ${i.title}`, edited: `edited ${q(i.title)}`, tier: `changed the priority of ${q(i.title)}`,
-        phase: `moved ${q(i.title)}`, status: `set ${q(i.title)} to ${i.detail}`, deleted: `deleted ${q(i.title)}`,
+        phase: `moved ${q(i.title)}`, status: /^Still broken/.test(i.detail || '') ? `says ${q(i.title)} is still broken` : `set ${q(i.title)} to ${i.detail}`, deleted: `deleted ${q(i.title)}`,
         triaged: `sorted the care request ${q(i.title)}`, confirmed: `confirmed ${q(i.title)}`, declined: `chose not to go ahead with ${q(i.title)}`,
         shipped: `shipped ${q(i.title)}`, cancelled: `cancelled ${q(i.title)}`,
         care_question: `asked the client about ${q(i.title)}`, care_answered: `answered the question on ${q(i.title)}`,
@@ -3411,7 +3470,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   });
   // Coming back to the tab refreshes the list, but never while a form is open or holds typed text:
   // people leave to take a screenshot, and a redraw would wipe what they typed and attached.
-  const formOpen = () => state.adding || state.editing || state.ideaEditing || state.signing || state.askStep === 'comment'
+  const formOpen = () => state.adding || state.editing || state.broken || state.ideaEditing || state.signing || state.askStep === 'comment'
     || [...document.querySelectorAll('#main form input[type=text], #main form textarea')].some(f => f.value.trim());
   // Reloading or closing the tab with typed text or a screenshot waiting asks first (the typed text is kept as a draft anyway).
   window.addEventListener('beforeunload', e => {

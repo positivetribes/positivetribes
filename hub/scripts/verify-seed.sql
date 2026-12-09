@@ -30,7 +30,12 @@ INSERT INTO items (id, client_id, project_id, kind, title, details, owner, answe
   (954, 901, 911, 'change', 'Dark mode for the kiosk', '', '', '', 'idea', 'review', 2, 0, '', 'Sam Staff'),
   (955, 901, 911, 'problem', 'Waitlist button does nothing on iPad', 'Tapped it twice, no change.', '', '', 'must', 'full', 1, 0, '', 'Sam Staff'),
   (956, 901, 912, 'question', 'Who owns the donor export today?', '', 'Dana', '', 'must', 'review', 1, 0, '', 'Pat Tribe'),
-  (957, 902, 921, 'question', 'How many volunteers sign in each shift?', '', 'Robin', '', 'must', 'full', 1, 0, '', 'Pat Tribe');
+  (957, 902, 921, 'question', 'How many volunteers sign in each shift?', '', 'Robin', '', 'must', 'full', 1, 0, '', 'Pat Tribe'),
+  (963, 901, 911, 'problem', 'Copy link shows no message', 'The link copied but nothing said so.', 'Test 2, step 6', 'Fixed: the message now shows on top of the box.', 'must', 'full', 2, 0, '', 'Dana Director'),
+  (964, 901, 911, 'problem', 'Logo blurry on the kiosk', '', '', 'Fixed with a sharper file.', 'nice', 'full', 3, 0, '', 'Pat Tribe');
+-- Fixed problems (status built) wait on whoever reported them to retest: 963 on Dana; 964 was reported by Positive
+-- Tribes (Pat Tribe), so it waits on no one at the client.
+UPDATE items SET status = 'built' WHERE id IN (963, 964);
 
 -- A question answered by two people (migration 0052): the thread, oldest first; items.answer is the newest reply.
 INSERT INTO item_replies (client_id, item_id, user_id, author_email, author_name, author_pt, body, created_at) VALUES

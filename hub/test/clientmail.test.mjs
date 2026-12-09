@@ -358,3 +358,23 @@ test('what an item asks is left out when it holds private details or prices, and
   assert.deepEqual(link.at(-1), { text: '…' }, 'a link is never cut in half');
   assert.deepEqual(emailDetail('See javascript:alert(1) and http://plain.example'), [{ text: 'See javascript:alert(1) and http://plain.example' }], 'only https becomes a link');
 });
+
+test('the Monday summary asks whoever reported a fixed problem to retest it; not before it is fixed, and not ours', async () => {
+  const { h, env, client } = setup('live');
+  const problem = (title, by, status) => h.sqlite.prepare(`INSERT INTO items (client_id, project_id, kind, title, owner, tier, status, added_by, position) VALUES (1, 1, 'problem', ?, 'Test 4, step 6', 'must', ?, ?, 1)`).run(title, status, by);
+  problem('Copy link shows no message', 'Molly Smith', 'built');
+  problem('Still being fixed', 'Molly Smith', 'planned');
+  problem('Eric found this one', 'Eric Roberts', 'built');
+  problem('Tammie found this one', 'Tammie Jones', 'built');
+  h.sqlite.exec("UPDATE items SET answer = 'The message now shows on top of the box.' WHERE title = 'Copy link shows no message'");
+  await runClientDigest(env, MONDAY);
+  const molly = client.find(m => /molly@uep\.test/.test(JSON.stringify(m.to)));
+  assert.equal(molly.subject, 'Your week on the UEP hub: 1 waiting on you');
+  assert.match(molly.text, /Fixed, please retest: .*Copy link shows no message/);
+  assert.match(molly.text, /Retest it/);
+  assert.match(molly.text, /The message now shows on top of the box/); // what we changed, so she knows what to check
+  for (const t of [/Still being fixed/, /Eric found this one/, /Tammie found this one/]) assert.doesNotMatch(molly.text, t);
+  const tammie = client.find(m => /tammie@uep\.test/.test(JSON.stringify(m.to)));
+  assert.match(tammie.text, /Tammie found this one/);
+  assert.doesNotMatch(tammie.text, /Copy link shows no message/);
+});

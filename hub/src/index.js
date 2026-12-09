@@ -25,6 +25,7 @@ import { handlePhotos, listPhotos } from './photos.js';
 import { handleBoards } from './boards.js';
 import { filesFor, handleItemFiles, itemFileKeys } from './files.js';
 import { repliesFor, handleReplies, insertReply, REPLY_MAX } from './replies.js';
+import { stillBroken } from './stillbroken.js';
 import { runJob, pingHubJobs } from './jobs.js';
 export { windowEnd };
 
@@ -108,6 +109,8 @@ async function listItems(db, clientId, user) {
             i.status, i.position, i.done, i.due_date, i.added_by, i.created_at, i.updated_at, i.legacy_id,
             i.release_id, r.number AS release_number, r.name AS release_name, i.agreement_ref, i.asks_back,
             i.proposal_state, i.proposal_document_id, d.title AS proposal_doc_title, d.url AS proposal_doc_url, d.visible AS proposal_doc_visible,
+            -- A problem Positive Tribes reported itself waits on no one at the client to retest (the page's waitsOnMe).
+            EXISTS (SELECT 1 FROM users u WHERE u.role = 'pt' AND u.name = i.added_by) AS added_by_pt,
             (SELECT group_concat(id || ':' || (lower(added_email) = lower(?2))) FROM (SELECT id, added_email FROM item_images WHERE client_id = i.client_id AND item_id = i.id ORDER BY id)) AS image_ids
      FROM items i JOIN projects p ON p.id = i.project_id
      LEFT JOIN documents d ON d.id = i.proposal_document_id AND d.client_id = i.client_id
@@ -117,7 +120,7 @@ async function listItems(db, clientId, user) {
   ).bind(clientId, String(user?.email || '')).all();
   const [estimates, donated, answers, answerDays, files, reqRefs, replies] = await Promise.all([estimatesFor(db, clientId, user), donatedTimeFor(db, clientId, user), answersFor(db, clientId, user), answerDaysFor(db, clientId), filesFor(db, clientId, user), requirementRefsFor(db, clientId), repliesFor(db, clientId, user)]);
   return results.map(({ proposal_doc_title, proposal_doc_url, proposal_doc_visible, image_ids, ...item }) => ({
-    ...item, done: Boolean(item.done), asks_back: Boolean(item.asks_back),
+    ...item, done: Boolean(item.done), asks_back: Boolean(item.asks_back), added_by_pt: Boolean(item.added_by_pt),
     // Screenshots: ids only, plus whether this viewer added each one (so they may remove it). Never who else did.
     images: image_ids ? String(image_ids).split(',').map(x => { const [id, mine] = x.split(':'); return { id: Number(id), mine: mine === '1' }; }) : [], files: files.get(item.id) || [], estimate: estimates.get(item.id) || null, donated_time: donated.get(item.id) || [],
     answered_at: answers.get(item.id)?.at || null, answer_date: answerDays.get(item.id) || null, answered_mine: Boolean(answers.get(item.id)?.mine),
@@ -647,6 +650,18 @@ export default {
         if (method !== 'DELETE' && !isJson(request)) throw new InputError('Send JSON.', 415);
         const out = await handleReplies({ db, user, client, item, replyId: replyPath[3], method, input: method === 'DELETE' ? {} : await body(request), text });
         return json({ ok: out.status !== 409, ...out.json, items: await listItems(db, client.id, user) }, out.status);
+      }
+
+      // Still broken: whoever retests a fixed test problem sends it back to Reported with a note (src/stillbroken.js).
+      // Anyone who can see the client; JSON only (the Origin check above covers every write).
+      const brokenPath = url.pathname.match(/^\/api\/c\/([a-z0-9-]+)\/items\/(\d+)\/still-broken$/);
+      if (brokenPath) {
+        if (method !== 'POST') return json({ error: 'Not found.' }, 404);
+        if (!isJson(request)) throw new InputError('Send JSON.', 415);
+        const client = await scope(db, user, brokenPath[1]);
+        const item = await requireItem(db, client.id, brokenPath[2]);
+        await stillBroken({ db, user, client, item, input: await body(request), text });
+        return json({ ok: true, items: await listItems(db, client.id, user) });
       }
 
       // Files on an item (documents, logos, headshots): see src/files.js. Same people as screenshots.
