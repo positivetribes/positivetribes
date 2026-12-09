@@ -9,6 +9,7 @@
 // Changes: --done | --reopen   --answer "text" (on a question: adds Eric's reply to its thread)   --phase review|prototype|full|later   --tier must|nice|idea
 //          --due YYYY-MM-DD|none   --title "text"   --details "text"
 //          --asks-back | --no-asks-back   (a question: our answer asks the client something back)
+//          --asks-nothing   (closing a question with --answer --done when the reply looks like it asks something)
 // Without --apply it only looks the item up and prints the SQL it would run.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -18,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 
 export const TIER_NAMES = { must: 'Must have', nice: 'Nice to have', idea: 'Idea for now' };
 export const PHASE_NAMES = { review: 'Not decided yet', prototype: 'Prototype', full: 'In the build', later: 'After launch' };
+// Words that mean a reply asks the client for something (a retest, an answer, an action).
+export const ASKS = /\bretest|\?\s*$|\?\s|\b(please|can you|could you|would you|let (us|me) know|try (it|again))\b/i;
 const LIMITS = { title: 200, details: 4000, answer: 2000 };
 const ACTOR = { email: 'eric@positivetribes.org', name: 'Eric Roberts' };
 const clip = (value, max = 300) => value.length > max ? value.slice(0, max - 1) + '…' : value;
@@ -52,6 +55,7 @@ export function parseArgs(argv) {
     else if (flag === '--title') changes.title = value();
     else if (flag === '--asks-back') changes.asks_back = 1;
     else if (flag === '--no-asks-back') changes.asks_back = 0;
+    else if (flag === '--asks-nothing') changes.asks_nothing = true;
     else if (flag === '--details') changes.details = value();
     else if (flag === '--phase') {
       changes.phase = value();
@@ -170,6 +174,12 @@ export function buildSql(item, changes, actor = ACTOR) {
   const asksBack = next.done ? 0 : changes.asks_back ?? item.asks_back ?? 0;
   if (changes.asks_back && item.kind !== 'question') throw new Error('--asks-back is for questions only.');
   if (changes.asks_back && !next.done && !String(next.answer || '').trim()) throw new Error('--asks-back needs an answer on the question.');
+  // A reply that asks the client to do something keeps the question open (asks-back), so it waits on them in Waiting
+  // on you. UEP #275 (2026-12-07) asked Tammie to retest and was closed in the same step, so she never saw it.
+  if (item.kind === 'question' && changes.done === 1 && changes.asks_back === 1) throw new Error('--asks-back keeps the question open: drop --done.');
+  if (item.kind === 'question' && changes.done === 1 && changes.answer && !changes.asks_nothing && ASKS.test(changes.answer)) {
+    throw new Error('This reply looks like it asks the client to do something. Use --asks-back without --done so it waits on them, or add --asks-nothing if it asks nothing.');
+  }
   if (asksBack !== (item.asks_back ?? 0)) sets.push(`asks_back = ${asksBack}`);
   if (edited.length) event('edited', 'Changed ' + edited.join(', '));
   if (!sets.length) return '';

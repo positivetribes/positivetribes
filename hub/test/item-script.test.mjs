@@ -88,3 +88,14 @@ test('--answer on a question adds Eric\'s reply to its thread instead of replaci
   assert.equal(sqlite.prepare('SELECT answer FROM items WHERE id = 1').get().answer, "Eric: volunteers, it's weekdays.");
   assert.throws(() => buildSql(q, { answer: '' }), /replies now/);
 });
+
+test('a reply that asks the client to do something cannot close the question in the same step (UEP #275)', () => {
+  const q = { ...item, kind: 'question', answer: '', asks_back: 0, done: 0 };
+  assert.throws(() => buildSql(q, { done: 1, answer: 'Fixed on the preview. To retest, add a new Sam and press Run now.' }), /asks the client/);
+  assert.throws(() => buildSql(q, { done: 1, answer: 'Which do you prefer, (a) or (b)?' }), /asks the client/);
+  assert.throws(() => buildSql({ ...q, answer: 'Pick one?' }, { done: 1, asks_back: 1 }), /drop --done/);
+  assert.match(buildSql(q, { done: 1, answer: 'Thanks, all done on our side.' }), /done = 1/);
+  assert.match(buildSql(q, { done: 1, answer: 'Thanks, please ignore the old email.', asks_nothing: true }), /done = 1/);
+  assert.match(buildSql(q, { answer: 'To retest, press Run now.', asks_back: 1 }), /asks_back = 1/);
+  assert.equal(parseArgs(['uep', '275', '--asks-nothing']).changes.asks_nothing, true);
+});
