@@ -4,7 +4,8 @@ import { decide } from './rule-gates.mjs';
 
 const G = 'mcp__claude_ai_Gmail__create_draft';
 const kind = out => out?.hookSpecificOutput?.permissionDecision || (out?.hookSpecificOutput?.additionalContext ? 'note' : null);
-const pre = (tool_name, tool_input) => decide({ hook_event_name: 'PreToolUse', tool_name, tool_input });
+// No files on disk by default, so these tests never depend on where they run (the wrong-Worker test brings its own).
+const pre = (tool_name, tool_input) => decide({ hook_event_name: 'PreToolUse', tool_name, tool_input }, { exists: () => false });
 const bash = command => kind(pre('Bash', { command }));
 
 test('gmail: signature required on create and reply, not on update', () => {
@@ -79,4 +80,20 @@ test('bash: lowercase SQL deletes on previews or local databases still pass', ()
   assert.equal(bash('npx wrangler d1 execute hub-db-preview --remote --command "delete from x"'), null);
   assert.equal(bash('npx wrangler d1 execute hub-db --local --command "delete from x"'), null);
   assert.equal(bash('npx wrangler d1 execute hub-db --remote --command "delete from x"'), 'ask');
+});
+test('bash: wrong-Worker trap (bare wrangler in a subfolder under a parent wrangler.json)', () => {
+  const files = new Set(['/r/wrangler.json', '/r/hub/wrangler.jsonc', '/r/status/wrangler.jsonc', '/r/backup/wrangler.toml', '/x/wrangler.jsonc']);
+  const exists = p => files.has(p);
+  const run = (command, cwd = '/r') => kind(decide({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd, tool_input: { command } }, { exists }));
+  assert.equal(run('npx wrangler secret list', '/r/hub'), 'deny');
+  assert.equal(run('cd hub && npx wrangler secret list'), 'deny');
+  assert.equal(run('cd /r/status && pbpaste | npx wrangler secret put HC_PING_URL'), 'deny');
+  assert.equal(run('npx wrangler tail tribe-backup', '/r/backup'), 'deny');
+  assert.equal(run('npx wrangler -c wrangler.jsonc secret list', '/r/hub'), null);
+  assert.equal(run('npx wrangler --config=wrangler.jsonc tail', '/r/hub'), null);
+  assert.equal(run('npx wrangler -c hub/wrangler.jsonc tail'), null);
+  assert.equal(run('npx wrangler tail'), null);            // the parent folder's own Worker
+  assert.equal(run('npx wrangler tail', '/x'), null);      // no parent wrangler.json
+  assert.equal(run('npx wrangler whoami', '/r/hub'), null);
+  assert.equal(run('npm run deploy', '/r/hub'), 'ask');    // scripts pass -c themselves; deploy still asks
 });

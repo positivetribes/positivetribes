@@ -11,9 +11,11 @@
 //   ask   wrangler d1 execute --remote with write SQL against a real database (no "preview" in its name)
 //   ask   wrangler deploy / npm run deploy, wrangler secret put               (deploy needs Eric's "ship it")
 //   note  Google Docs edit that mentions a proposal or outline: run proposal-checker before the PDF goes out
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
 
-export function decide(input) {
+export function decide(input, { exists = existsSync } = {}) {
   const tool = String(input.tool_name || '');
   const args = input.tool_input || {};
   const event = input.hook_event_name || 'PreToolUse';
@@ -45,7 +47,11 @@ export function decide(input) {
   }
 
   if (event === 'PreToolUse' && tool === 'Bash') {
+    let dir = String(input.cwd || process.cwd());
     for (const c of commandsIn(String(args.command || ''))) {
+      // Follow cd in the same command line, so "cd hub && npx wrangler ..." is judged in hub/.
+      const cd = /^cd\s+("[^"]+"|'[^']+'|\S+)\s*$/.exec(c);
+      if (cd) { dir = resolve(dir, cd[1].replace(/^["']|["']$/g, '').replace(/^~(?=\/|$)/, homedir())); continue; }
       const n = c.replace(/^((sudo|env|command|exec|time|nohup)\s+|\w+=\S*\s+|-\S+\s+)*/, '');
       // npm run deploy / migrate in any form (npm --prefix hub run deploy, npm run-script deploy).
       if (/^npm\b.*\brun(-script)?\s+(deploy|migrate)\b/.test(n)) return ask('Deploy or remote migration: confirm Eric said "ship it" for this change.');
@@ -53,6 +59,15 @@ export function decide(input) {
       const w = /^(?:(?:npx|bunx|pnpm\s+exec|pnpm\s+dlx|npm\s+exec|yarn)\s+(?:-\S+\s+)*(?:--\s+)?)?(?:\S*\/)?wrangler(?:@\S+)?\b(.*)$/.exec(n);
       if (!w) continue;
       const rest = w[1];
+      // Wrong-Worker trap (hit twice on 2026-12-08): wrangler prefers a wrangler.json in a parent folder over this
+      // folder's wrangler.jsonc or wrangler.toml, so a bare command in hub/ or status/ acts on the website's Worker.
+      if (!/(^|\s)(-c|--config)(\s|=)/.test(rest) && !/^\s*(whoami|login|logout|--version|-v|--help)?\s*$/.test(rest)) {
+        const parent = configTrap(dir, exists);
+        if (parent) {
+          const own = exists(join(dir, 'wrangler.jsonc')) ? 'wrangler.jsonc' : 'wrangler.toml';
+          return deny(`Wrong-Worker trap: in ${dir} a bare wrangler command uses ${join(parent, 'wrangler.json')} (another Worker), not this folder's ${own}. Add -c ${own} (e.g. npx wrangler -c ${own} ...) and run it again.`);
+        }
+      }
       if (/\bd1\s+execute\b/.test(rest) && /--remote\b/.test(rest)) {
         const db = (rest.match(/\bexecute\s+([\w-]+)/) || [])[1] || '';
         const writes = /\b(insert|update|delete|drop|alter|create|replace)\b/i.test(rest) || /--file\b/.test(rest);
@@ -89,6 +104,14 @@ export function commandsIn(cmd) {
   noHeredocs.replace(/\$\(([^()]*)\)|`([^`]*)`/g, (_, a, b) => { inner.push(a ?? b); return ''; });
   const parts = noHeredocs.split(/&&|\|\||;|\||&|\n|\(|\)/).map(p => p.trim()).filter(Boolean);
   return [...parts, ...inner.flatMap(commandsIn)];
+}
+
+// The parent folder whose wrangler.json would win over dir's own wrangler.jsonc/.toml, or null.
+export function configTrap(dir, exists = existsSync) {
+  if (!exists(join(dir, 'wrangler.jsonc')) && !exists(join(dir, 'wrangler.toml'))) return null;
+  if (exists(join(dir, 'wrangler.json'))) return null;
+  for (let p = dirname(dir); p !== dirname(p); p = dirname(p)) if (exists(join(p, 'wrangler.json'))) return p;
+  return null;
 }
 
 function isGmail(tool) { return /gmail/i.test(tool) || /^mcp__26ed443c-194c-4014-8e4a-1316a058ba83__/.test(tool); }
