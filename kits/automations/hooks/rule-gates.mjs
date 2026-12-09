@@ -10,12 +10,15 @@
 //   deny  Salesforce Task created with Subject "Email: ..."                  (Gmail already logs every email)
 //   ask   wrangler d1 execute --remote with write SQL against a real database (no "preview" in its name)
 //   ask   wrangler deploy / npm run deploy, wrangler secret put               (deploy needs Eric's "ship it")
+//   deny  git checkout/switch to another branch in a main checkout with uncommitted changes  (worktree rule,
+//         ~/Projects/CLAUDE.md: several sessions share a folder, and the switch carries the changes onto that branch)
 //   note  Google Docs edit that mentions a proposal or outline: run proposal-checker before the PDF goes out
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 
-export function decide(input, { exists = existsSync } = {}) {
+export function decide(input, { exists = existsSync, repo = repoOf, dirty = isDirty } = {}) {
   const tool = String(input.tool_name || '');
   const args = input.tool_input || {};
   const event = input.hook_event_name || 'PreToolUse';
@@ -53,6 +56,28 @@ export function decide(input, { exists = existsSync } = {}) {
       const cd = /^cd\s+("[^"]+"|'[^']+'|\S+)\s*$/.exec(c);
       if (cd) { dir = resolve(dir, cd[1].replace(/^["']|["']$/g, '').replace(/^~(?=\/|$)/, homedir())); continue; }
       const n = c.replace(/^((sudo|env|command|exec|time|nohup)\s+|\w+=\S*\s+|-\S+\s+)*/, '');
+      // Worktree rule (2026-12-09): a session switched the shared PositiveTribes folder to its branch while another
+      // session's Map changes were uncommitted there, so they were committed onto the wrong branch. A branch switch in
+      // a main checkout (not a linked worktree) with tracked changes is refused; restoring files and new branches pass.
+      const g = /^git\s+(.*)$/.exec(n);
+      if (g) {
+        const t = g[1].split(/\s+/).filter(Boolean).map(x => x.replace(/^["']|["']$/g, ''));
+        let gdir = dir;
+        while (t.length && t[0].startsWith('-') && t[0] !== '-') {
+          const o = t.shift();
+          if (o === '-C') gdir = resolve(dir, (t.shift() || '').replace(/^~(?=\/|$)/, homedir()));
+          else if (o === '-c' || o === '--git-dir' || o === '--work-tree') t.shift();
+        }
+        const sub = t.shift();
+        const target = (sub === 'checkout' || sub === 'switch') && branchSwitch(sub, t, gdir, exists);
+        if (target) {
+          const r = repo(gdir);
+          if (r && r.primary && dirty(r.top)) {
+            return deny(`Rule (worktrees): ${r.top} has uncommitted changes, and switching it to ${target} carries them onto that branch, where another session may be working. Do branch work in a worktree instead: EnterWorktree, or git worktree add <path> ${target}. If the changes are yours and belong on ${target}, commit or stash them first.`);
+          }
+        }
+        continue;
+      }
       // npm run deploy / migrate in any form (npm --prefix hub run deploy, npm run-script deploy).
       if (/^npm\b.*\brun(-script)?\s+(deploy|migrate)\b/.test(n)) return ask('Deploy or remote migration: confirm Eric said "ship it" for this change.');
       // wrangler run directly, through npx/bunx/pnpm/npm exec (with their flags), or from node_modules/.bin.
@@ -104,6 +129,34 @@ export function commandsIn(cmd) {
   noHeredocs.replace(/\$\(([^()]*)\)|`([^`]*)`/g, (_, a, b) => { inner.push(a ?? b); return ''; });
   const parts = noHeredocs.split(/&&|\|\||;|\||&|\n|\(|\)/).map(p => p.trim()).filter(Boolean);
   return [...parts, ...inner.flatMap(commandsIn)];
+}
+
+// The branch a git checkout/switch moves to, or null when it only restores files or creates a new branch.
+export function branchSwitch(sub, args, dir, exists = existsSync) {
+  if (args.includes('--')) return null;
+  const flags = args.filter(a => a.startsWith('-') && a !== '-');
+  const pos = args.filter(a => !a.startsWith('-') || a === '-');
+  const creates = sub === 'checkout' ? ['-b', '-B', '--orphan', '-p', '--patch'] : ['-c', '-C', '--create', '--force-create', '--orphan'];
+  if (flags.some(f => creates.includes(f) || creates.some(c => c.startsWith('--') && f.startsWith(c + '=')))) return null;
+  if (pos.length !== 1) return null;                      // checkout <ref> <paths> restores files; none is a no-op
+  if (sub === 'checkout' && pos[0] !== '-' && exists(join(dir, pos[0]))) return null;   // checkout <file> restores it
+  return pos[0] === '-' ? 'the previous branch' : pos[0];
+}
+
+// The git checkout holding dir: its top folder, and whether it is the main checkout (.git is a folder) rather than a
+// linked worktree (.git is a file). Null outside git.
+function repoOf(dir) {
+  for (let p = dir; ; p = dirname(p)) {
+    const g = join(p, '.git');
+    if (existsSync(g)) { try { return { top: p, primary: statSync(g).isDirectory() }; } catch { return null; } }
+    if (p === dirname(p)) return null;
+  }
+}
+
+// Tracked files changed (untracked files don't move with a branch switch). Unknown counts as clean: no opinion.
+function isDirty(top) {
+  try { return execFileSync('git', ['-C', top, 'status', '--porcelain', '--untracked-files=no'], { encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() !== ''; }
+  catch { return false; }
 }
 
 // The parent folder whose wrangler.json would win over dir's own wrangler.jsonc/.toml, or null.
