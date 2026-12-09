@@ -27,9 +27,15 @@ and reports open checks, value and promotion candidates.
 | L2 | Acts, then reports | Acts inside fixed limits and shows what it did (email filing moves, client emails on clients Eric switched on) |
 | L3 | Acts silently | Only plumbing with no judgment (backups, status probes, phone alerts to Eric) |
 
-**Moving up a level needs evidence**, as with Patch: at least 20 runs over 4 weeks, no serious miss, and Eric's OK, with the
+**Moving up a level needs evidence**, as with Patch (bar agreed by Eric 2026-12-08): at least 20 runs over 4 weeks, no serious miss, and Eric's OK, with the
 date recorded in `registry.json` (`notes`). A serious miss moves it back down at once. Every entry has a `review_by` date
 (quarterly by default); a passed date is an open check.
+
+**Patch keeps its own, stricter ladder.** Patch's triage (care requests) is trusted per kind of decision, as built in the
+hub: 0 Shadow, 1 Suggest, 2 Auto with undo, 3. Promotion needs 30 decisions, 95% agreement over the last 30, no serious
+miss in 60 days and 2 clients, and is capped at Suggest in code: levels 2 and 3 were shelved on 2026-11-10 at today's
+volume. The 20-run bar above never applies to Patch. Design: the Tribe Hub Care Plan page; what's built: `hub/CLAUDE.md`
+(Patch triage).
 
 ## Rules the registry enforces
 

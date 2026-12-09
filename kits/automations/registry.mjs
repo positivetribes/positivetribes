@@ -72,7 +72,8 @@ export function discover({ projects = PROJECTS, claude = CLAUDE } = {}) {
     const hooks = JSON.parse(settings).hooks || {};
     const seen = new Set();
     for (const [event, list] of Object.entries(hooks)) for (const h of list) for (const c of h.hooks || []) {
-      const script = basename(String(c.command || '').split(/\s+/).find(t => /\.(m?js|sh|py)$/.test(t)) || c.command || 'inline');
+      // The script's file name anywhere in the command (also inside a wrapper such as f="$HOME/.../rule-gates.mjs"; ...).
+      const script = (String(c.command || '').match(/[\w.-]+\.(?:m?js|sh|py)\b/) || [])[0] || basename(String(c.command || 'inline'));
       const id = `hook:${script}:${event}`;
       if (!seen.has(id)) { seen.add(id); add(id, 'hook', '~/.claude/settings.json', { matcher: h.matcher }); }
     }
