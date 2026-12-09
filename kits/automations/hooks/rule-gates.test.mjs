@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { decide } from './rule-gates.mjs';
 
 const G = 'mcp__claude_ai_Gmail__create_draft';
@@ -96,4 +97,26 @@ test('bash: wrong-Worker trap (bare wrangler in a subfolder under a parent wrang
   assert.equal(run('npx wrangler tail', '/x'), null);      // no parent wrangler.json
   assert.equal(run('npx wrangler whoami', '/r/hub'), null);
   assert.equal(run('npm run deploy', '/r/hub'), 'ask');    // scripts pass -c themselves; deploy still asks
+});
+
+test('git: a branch switch in a main checkout with uncommitted changes is refused; worktrees, restores and new branches pass', () => {
+  const run = (command, { primary = true, dirty = true, files = [] } = {}) => kind(decide(
+    { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: '/r' },
+    { exists: p => files.some(f => p === join('/r', f)), repo: () => ({ top: '/r', primary }), dirty: () => dirty }));
+  assert.equal(run('git checkout hub-ai-health-guard'), 'deny');
+  assert.equal(run('git switch main'), 'deny');
+  assert.equal(run('git -C /r checkout -q feature'), 'deny');
+  assert.equal(run('git checkout -'), 'deny');
+  assert.equal(run('git status && git checkout feature'), 'deny');
+  assert.equal(run('git checkout feature', { dirty: false }), null, 'a clean folder may switch');
+  assert.equal(run('git checkout feature', { primary: false }), null, 'a linked worktree is its own folder');
+  assert.equal(run('git checkout -b map-design-fixes'), null, 'a new branch takes the changes on purpose');
+  assert.equal(run('git switch -c topic'), null);
+  assert.equal(run('git switch --create=topic'), null);
+  assert.equal(run('git checkout -- hub/src/map.js'), null, 'restoring a file');
+  assert.equal(run('git checkout src/map.js', { files: ['src/map.js'] }), null, 'restoring a file without --');
+  assert.equal(run('git checkout .', { files: ['.'] }), null);
+  assert.equal(run('git checkout HEAD~1 src/map.js'), null, 'ref plus paths restores files');
+  assert.equal(run('git worktree add ../wt feature'), null);
+  assert.equal(run('git commit -m "checkout feature"'), null);
 });
