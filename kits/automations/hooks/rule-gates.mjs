@@ -8,7 +8,8 @@
 //   deny  Gmail create_draft / reply without includeSignature: true          (signature rule, ~/.claude/CLAUDE.md)
 //   deny  Gmail draft or reply with an http:// link or a google.com/url?q= wrapper  (https-links rule)
 //   deny  Salesforce Task created with Subject "Email: ..."                  (Gmail already logs every email)
-//   ask   wrangler d1 execute --remote with write SQL against a real database (no "preview" in its name)
+//   ask   wrangler d1 execute --remote with write SQL against a real database (no "preview" in its name), except
+//         clearing Eric's own bells (notification_reads user 1 in hub-db, backlog_cleared in positivetribes-admin-db)
 //   ask   wrangler deploy / npm run deploy, wrangler secret put               (deploy needs Eric's "ship it")
 //   deny  git checkout/switch to another branch in a main checkout with uncommitted changes  (worktree rule,
 //         ~/Projects/CLAUDE.md: several sessions share a folder, and the switch carries the changes onto that branch)
@@ -94,11 +95,8 @@ export function decide(input, { exists = existsSync, repo = repoOf, dirty = isDi
         }
       }
       if (/\bd1\s+execute\b/.test(rest) && /--remote\b/.test(rest)) {
-        const db = (rest.match(/\bexecute\s+([\w-]+)/) || [])[1] || '';
-        const writes = /\b(insert|update|delete|drop|alter|create|replace)\b/i.test(rest) || /--file\b/.test(rest);
-        if (!/preview/i.test(db) && writes) {
-          return ask(`Production database "${db}" (no "preview" in its name holds real data): this command looks like a write. Look at the target first; production hub data is real.`);
-        }
+        const why = remoteWrites(String(args.command || ''));
+        if (why) return ask(why);
       }
       if (/\bd1\s+migrations\s+apply\b/.test(rest) && /--remote\b/.test(rest)) return ask('Remote D1 migration: confirm Eric said "ship it" for this change.');
       if (/\b(deploy|rollback|publish)\b/.test(rest)) return ask('Deploy or rollback: confirm Eric said "ship it" for this change.');
@@ -122,6 +120,78 @@ export function decide(input, { exists = existsSync, repo = repoOf, dirty = isDi
 
 // The separate commands in a Bash line: heredoc bodies removed (text, not commands), split on ; && || | & and new
 // lines, with the inside of bash -c / sh -c "..." and $(...) checked as commands of their own.
+// Remote D1 writes to a real database (no "preview" in its name), judged on the whole SQL text: commandsIn splits at
+// every ; | and parenthesis, so the segment alone shows only the SQL up to its first one, and a second statement
+// ("SELECT 1; DELETE FROM items") would slip past. Returns the ask reason, or null when every statement is a read or a
+// routine bell clear (BELL_CLEARS). A --file, or a command line it can't read, is judged a write.
+const WRITE_SQL = /\b(insert|update|delete|drop|alter|create|replace)\b/i;
+const BELL_CLEARS = {
+  // Eric's own bells, and only them (Eric, 2026-12-10): user 1 is Eric; the values are literal numbers or a backlog slug.
+  'hub-db': /^insert\s+(?:or\s+ignore\s+)?into\s+notification_reads\s*\(\s*user_id\s*,\s*event_id\s*,\s*cleared\s*\)\s*values\s*\(\s*1\s*,\s*\d+\s*,\s*1\s*\)(?:\s*,\s*\(\s*1\s*,\s*\d+\s*,\s*1\s*\))*(?:\s+on\s+conflict\s*\(\s*user_id\s*,\s*event_id\s*\)\s*do\s+update\s+set\s+cleared\s*=\s*1)?$/i,
+  'positivetribes-admin-db': /^insert\s+or\s+ignore\s+into\s+backlog_cleared\s*\(\s*backlog\s*,\s*event_id\s*\)\s*values\s*\(\s*'[a-z0-9-]+'\s*,\s*\d+\s*\)(?:\s*,\s*\(\s*'[a-z0-9-]+'\s*,\s*\d+\s*\))*$/i
+};
+export function remoteWrites(cmd) {
+  const text = cmd.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, '');
+  const re = /\bd1\s+execute\s+([\w-]+)/g;
+  for (let m; (m = re.exec(text));) {
+    const db = m[1];
+    const words = shellWords(text, m.index + m[0].length);
+    if (!words) {   // unreadable quoting: fall back to the old test on the rest of the line
+      if (!/preview/i.test(db) && /--remote\b/.test(text.slice(m.index)) && WRITE_SQL.test(text.slice(m.index))) return writeAsk(db);
+      continue;
+    }
+    if (/preview/i.test(db) || !words.includes('--remote')) continue;
+    if (words.some(w => w === '--file' || w.startsWith('--file='))) return writeAsk(db);
+    const i = words.findIndex(w => w === '--command' || w.startsWith('--command='));
+    const sql = i < 0 ? '' : words[i].startsWith('--command=') ? words[i].slice(10) : words[i + 1] ?? '';
+    const allowed = BELL_CLEARS[db];
+    if (sqlStatements(sql).some(st => WRITE_SQL.test(st) && !(allowed && allowed.test(st)))) return writeAsk(db);
+  }
+  return null;
+}
+const writeAsk = db => `Production database "${db}" (no "preview" in its name holds real data): this command looks like a write. Look at the target first; production hub data is real.`;
+
+// The words of one simple command from position i, unquoted the way the shell does, up to an unquoted ; & | ) or
+// newline. Null when a quote never closes.
+export function shellWords(text, i) {
+  const words = [];
+  let word = null;
+  for (; i < text.length; i++) {
+    const c = text[i];
+    if (c === "'") {
+      const end = text.indexOf("'", i + 1);
+      if (end < 0) return null;
+      word = (word ?? '') + text.slice(i + 1, end); i = end;
+    } else if (c === '"') {
+      let j = i + 1, out = '';
+      for (; j < text.length && text[j] !== '"'; j++) {
+        if (text[j] === '\\' && '"\\$`\n'.includes(text[j + 1])) out += text[++j];
+        else out += text[j];
+      }
+      if (j >= text.length) return null;
+      word = (word ?? '') + out; i = j;
+    } else if (c === '\\') {
+      word = (word ?? '') + (text[i + 1] ?? ''); i++;
+    } else if (/[;&|)\n]/.test(c)) break;
+    else if (/\s/.test(c)) { if (word !== null) words.push(word); word = null; }
+    else word = (word ?? '') + c;
+  }
+  if (word !== null) words.push(word);
+  return words;
+}
+
+// SQL statements split at ; outside single-quoted strings ('' is a quote inside one).
+export function sqlStatements(sql) {
+  const out = [];
+  let cur = '', quoted = false;
+  for (const c of sql) {
+    if (c === "'") quoted = !quoted;
+    if (c === ';' && !quoted) { out.push(cur); cur = ''; } else cur += c;
+  }
+  out.push(cur);
+  return out.map(s => s.trim()).filter(Boolean);
+}
+
 export function commandsIn(cmd) {
   const noHeredocs = cmd.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, '');
   const inner = [];
