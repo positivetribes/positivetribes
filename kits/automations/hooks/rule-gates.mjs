@@ -10,16 +10,19 @@
 //   deny  Salesforce Task created with Subject "Email: ..."                  (Gmail already logs every email)
 //   ask   wrangler d1 execute --remote with write SQL against a real database (no "preview" in its name), except
 //         clearing Eric's own bells (notification_reads user 1 in hub-db, backlog_cleared in positivetribes-admin-db)
+//         and one narrow hub-db write (NARROW below: one row of items/events/donated_time/decisions, by id and client)
+//   note  after any remote write to a real database: logged to ~/.claude/logs/prod-writes.log (database, statement
+//         kinds, rows changed; never the SQL), and more than MAX_ROWS rows changed alerts Eric (Mac notification)
 //   ask   wrangler deploy / npm run deploy, wrangler secret put               (deploy needs Eric's "ship it")
 //   deny  git checkout/switch to another branch in a main checkout with uncommitted changes  (worktree rule,
 //         ~/Projects/CLAUDE.md: several sessions share a folder, and the switch carries the changes onto that branch)
 //   note  Google Docs edit that mentions a proposal or outline: run proposal-checker before the PDF goes out
-import { readFileSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, appendFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 
-export function decide(input, { exists = existsSync, repo = repoOf, dirty = isDirty } = {}) {
+export function decide(input, { exists = existsSync, repo = repoOf, dirty = isDirty, record = recordWrite } = {}) {
   const tool = String(input.tool_name || '');
   const args = input.tool_input || {};
   const event = input.hook_event_name || 'PreToolUse';
@@ -109,6 +112,16 @@ export function decide(input, { exists = existsSync, repo = repoOf, dirty = isDi
     return null;
   }
 
+  // After a remote write to a real database: log it, and alert Eric when it changed more rows than a narrow write can.
+  if (event === 'PostToolUse' && tool === 'Bash') {
+    const dbs = prodWrites(String(args.command || ''));
+    if (!dbs.length) return null;
+    const rows = rowsChanged(input.tool_response);
+    record({ dbs, rows });
+    if (rows > MAX_ROWS) return note(`Heads-up: that write to ${dbs.join(', ')} changed ${rows} rows, more than ${MAX_ROWS}. Check it changed only what was meant before going on, and tell Eric what it changed. Eric was sent a Mac notification.`);
+    return null;
+  }
+
   if (event === 'PostToolUse' && /Google_?Docs.*__update_doc$|__update_doc$/.test(tool)) {
     if (/proposal|outline|care plan|your own software team/i.test(JSON.stringify(args))) {
       return note('This Google Doc edit looks like a proposal or meeting outline. Before its PDF is exported or attached, run the proposal-checker subagent on it (and /csvo challenge first for a proposal), per ~/.claude/CLAUDE.md.');
@@ -130,6 +143,28 @@ const BELL_CLEARS = {
   'hub-db': /^insert\s+(?:or\s+ignore\s+)?into\s+notification_reads\s*\(\s*user_id\s*,\s*event_id\s*,\s*cleared\s*\)\s*values\s*\(\s*1\s*,\s*\d+\s*,\s*1\s*\)(?:\s*,\s*\(\s*1\s*,\s*\d+\s*,\s*1\s*\))*(?:\s+on\s+conflict\s*\(\s*user_id\s*,\s*event_id\s*\)\s*do\s+update\s+set\s+cleared\s*=\s*1)?$/i,
   'positivetribes-admin-db': /^insert\s+or\s+ignore\s+into\s+backlog_cleared\s*\(\s*backlog\s*,\s*event_id\s*\)\s*values\s*\(\s*'[a-z0-9-]+'\s*,\s*\d+\s*\)(?:\s*,\s*\(\s*'[a-z0-9-]+'\s*,\s*\d+\s*\))*$/i
 };
+// One narrow write to hub-db passes without asking (Eric, 2026-12-10: the prompts were nearly all single-row status
+// events, donated-time rows and rewordings). Judged with quoted text blanked out, so words inside a value can't count:
+// - INSERT INTO items|events|donated_time|decisions (… client_id …) VALUES (one row), no SELECT;
+// - UPDATE items|events SET … WHERE … with a literal id (or item_id) and a literal client_id, and no OR.
+// Anything else asks: DELETE, DROP, ALTER, REPLACE, a subquery, several statements, --file, other databases.
+const NARROW = { 'hub-db': { insert: ['items', 'events', 'donated_time', 'decisions'], update: ['items', 'events'] } };
+export const MAX_ROWS = 3;
+export function narrowWrite(db, statement) {
+  const allow = NARROW[db];
+  if (!allow) return false;
+  const s = statement.replace(/'(?:[^']|'')*'/g, "''").replace(/\s+/g, ' ').trim();
+  if (/\b(select|delete|drop|alter|create|replace|attach|detach|pragma|vacuum|returning|union)\b/i.test(s) || /--|\/\*/.test(s)) return false;
+  const ins = /^insert into (\w+) ?\(([^()]*)\) ?values ?\((?:[^()]|\([^()]*\))*\)$/i.exec(s);
+  if (ins) return allow.insert.includes(ins[1].toLowerCase()) && ins[2].split(',').map(c => c.trim().toLowerCase()).includes('client_id');
+  const up = /^update (\w+) set (.+?) where (.+)$/i.exec(s);
+  if (!up || !allow.update.includes(up[1].toLowerCase())) return false;
+  const where = up[3];
+  return !/\bor\b/i.test(where)
+    && /\b(id|item_id) ?(= ?\d+|in ?\( ?\d+(?: ?, ?\d+)* ?\))(?!\w)/i.test(where)
+    && /\bclient_id ?= ?\d+(?!\w)/i.test(where);
+}
+
 export function remoteWrites(cmd) {
   const text = cmd.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, '');
   const re = /\bd1\s+execute\s+([\w-]+)/g;
@@ -145,10 +180,54 @@ export function remoteWrites(cmd) {
     const i = words.findIndex(w => w === '--command' || w.startsWith('--command='));
     const sql = i < 0 ? '' : words[i].startsWith('--command=') ? words[i].slice(10) : words[i + 1] ?? '';
     const allowed = BELL_CLEARS[db];
-    if (sqlStatements(sql).some(st => WRITE_SQL.test(st) && !(allowed && allowed.test(st)))) return writeAsk(db);
+    const statements = sqlStatements(sql);
+    const narrowOne = statements.length === 1 && narrowWrite(db, statements[0]);
+    if (statements.some(st => WRITE_SQL.test(st) && !(allowed && allowed.test(st)) && !narrowOne)) return writeAsk(db);
   }
   return null;
 }
+// The real databases a Bash command writes to remotely (no "preview" in the name), bell clears and narrow writes
+// included, for the after-the-write check. A --file, or a line it can't read, counts as a write.
+export function prodWrites(cmd) {
+  const text = cmd.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, '');
+  const out = new Set();
+  const re = /\bd1\s+execute\s+([\w-]+)/g;
+  for (let m; (m = re.exec(text));) {
+    const db = m[1];
+    if (/preview/i.test(db)) continue;
+    const words = shellWords(text, m.index + m[0].length);
+    if (!words) { if (/--remote\b/.test(text.slice(m.index)) && WRITE_SQL.test(text.slice(m.index))) out.add(db); continue; }
+    if (!words.includes('--remote')) continue;
+    if (words.some(w => w === '--file' || w.startsWith('--file='))) { out.add(db); continue; }
+    const i = words.findIndex(w => w === '--command' || w.startsWith('--command='));
+    const sql = i < 0 ? '' : words[i].startsWith('--command=') ? words[i].slice(10) : words[i + 1] ?? '';
+    if (sqlStatements(sql).some(st => WRITE_SQL.test(st))) out.add(db);
+  }
+  return [...out];
+}
+
+// Rows changed, summed over every result wrangler printed ("changes": N in --json output; the meta table otherwise).
+// Unreadable output counts as more than MAX_ROWS, so a write we can't measure still alerts.
+export function rowsChanged(response) {
+  const text = typeof response === 'string' ? response : [response?.stdout, response?.output, response?.stderr].filter(Boolean).join('\n') || JSON.stringify(response ?? '');
+  const counts = [...text.matchAll(/"changes"\s*:\s*(\d+)/g)].map(m => Number(m[1]));
+  if (counts.length) return counts.reduce((a, b) => a + b, 0);
+  if (/error/i.test(text)) return 0;   // the write failed: nothing changed
+  return MAX_ROWS + 1;
+}
+
+// Log line (no SQL, no record text) and, over the limit, a Mac notification. Best effort: never blocks the session.
+function recordWrite({ dbs, rows }) {
+  try {
+    const dir = join(homedir(), '.claude', 'logs');
+    mkdirSync(dir, { recursive: true });
+    appendFileSync(join(dir, 'prod-writes.log'), `${new Date().toISOString()}\t${dbs.join(',')}\t${rows} rows\t${process.cwd()}\n`);
+  } catch {}
+  if (rows > MAX_ROWS && process.platform === 'darwin') {
+    try { execFileSync('osascript', ['-e', `display notification "${rows} rows changed in ${dbs.join(', ').replace(/[^\w ,-]/g, '')}. Check the session." with title "Production write" sound name "Basso"`], { timeout: 3000, stdio: 'ignore' }); } catch {}
+  }
+}
+
 const writeAsk = db => `Production database "${db}" (no "preview" in its name holds real data): this command looks like a write. Look at the target first; production hub data is real.`;
 
 // The words of one simple command from position i, unquoted the way the shell does, up to an unquoted ; & | ) or

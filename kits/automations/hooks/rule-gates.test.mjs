@@ -142,3 +142,47 @@ test('bash: the whole SQL is judged, not just the text before its first ; or par
   assert.equal(bash('npx wrangler d1 execute hub-db --remote --command "SELECT \\"x"'), null);
   assert.equal(bash('npx wrangler d1 execute hub-db --remote --command "DELETE FROM x'), 'ask');   // unclosed quote
 });
+
+const hub = sql => bash(`npx wrangler -c wrangler.jsonc d1 execute hub-db --remote --json --command "${sql}"`);
+test('bash: one narrow hub-db write passes; anything wider still asks (2026-12-10)', () => {
+  // Passes: one row, by id and client.
+  assert.equal(hub("UPDATE items SET status='built', updated_at=CURRENT_TIMESTAMP WHERE id=292 AND client_id=1"), null);
+  assert.equal(hub("UPDATE events SET detail='Fixed, ready to retest' WHERE id IN (743,769) AND client_id=1 AND action='status'"), null);
+  assert.equal(hub("UPDATE events SET detail='x' WHERE item_id=294 AND client_id=1 AND action='donated_time'"), null);
+  assert.equal(hub("INSERT INTO events (client_id, item_id, action, detail, at) VALUES (1, 292, 'status', 'a; DROP TABLE items; or delete', CURRENT_TIMESTAMP)"), null);
+  assert.equal(hub("INSERT INTO donated_time (client_id, item_id, minutes, rate_cents, value_cents, note) VALUES (1, 294, 90, 5000, 7500, 'n')"), null);
+  // Asks: no client, no id, OR, other tables, deletes, subqueries, several statements, comments, other databases.
+  assert.equal(hub("UPDATE items SET status='built' WHERE id=292"), 'ask');
+  assert.equal(hub("UPDATE items SET status='built' WHERE client_id=1"), 'ask');
+  assert.equal(hub("UPDATE items SET status='built' WHERE id=292 AND client_id=1 OR 1=1"), 'ask');
+  assert.equal(hub("UPDATE items SET status='built' WHERE id=292 AND client_id=1x"), 'ask');
+  assert.equal(hub("UPDATE users SET role='pt' WHERE id=5 AND client_id=1"), 'ask');
+  assert.equal(hub("UPDATE clients SET name='x' WHERE id=1 AND client_id=1"), 'ask');
+  assert.equal(hub("DELETE FROM items WHERE id=292 AND client_id=1"), 'ask');
+  assert.equal(hub("INSERT INTO events (item_id, action) VALUES (1, 'x')"), 'ask');
+  assert.equal(hub("INSERT INTO events (client_id, item_id) VALUES (1, 2), (1, 3)"), 'ask');
+  assert.equal(hub("INSERT INTO events (client_id, item_id) SELECT client_id, id FROM items"), 'ask');
+  assert.equal(hub("UPDATE items SET status=(SELECT 'x') WHERE id=1 AND client_id=1"), 'ask');
+  assert.equal(hub("INSERT OR REPLACE INTO items (client_id, id) VALUES (1, 2)"), 'ask');
+  assert.equal(hub("UPDATE items SET status='built' WHERE id=1 AND client_id=1; INSERT INTO events (client_id) VALUES (1)"), 'ask');
+  assert.equal(hub("UPDATE items SET done=1 WHERE id=1 AND client_id=1 -- and more"), 'ask');
+  assert.equal(bash(`npx wrangler d1 execute uep-scheduler-db --remote --command "UPDATE items SET status='x' WHERE id=1 AND client_id=1"`), 'ask');
+  assert.equal(bash(`npx wrangler d1 execute positivetribes-admin-db --remote --command "UPDATE next_steps SET status='done' WHERE id=1 AND client_id=1"`), 'ask');
+  assert.equal(bash(`npx wrangler d1 execute hub-db --remote --file x.sql`), 'ask');
+});
+
+test('after a production write: logged, and more than 3 rows alerts (2026-12-10)', () => {
+  const seen = [];
+  const post = (command, tool_response) => decide({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, tool_response },
+    { exists: () => false, record: r => seen.push(r) });
+  const cmd = `npx wrangler d1 execute hub-db --remote --json --command "UPDATE items SET done=1 WHERE id=1 AND client_id=1"`;
+  assert.equal(kind(post(cmd, { stdout: '[{"results":[],"meta":{"changes":1}}]' })), null);
+  assert.deepEqual(seen.at(-1), { dbs: ['hub-db'], rows: 1 });
+  assert.equal(kind(post(cmd, { stdout: '[{"meta":{"changes":2}},{"meta":{"changes":3}}]' })), 'note');
+  assert.equal(seen.at(-1).rows, 5);
+  assert.equal(kind(post(cmd, { stdout: 'something unreadable' })), 'note', 'a write we cannot measure alerts');
+  const n = seen.length;
+  assert.equal(post(`npx wrangler d1 execute hub-db --remote --json --command "SELECT 1"`, { stdout: '"changes": 50' }), null);
+  assert.equal(post(`npx wrangler d1 execute hub-preview-db --remote --command "DELETE FROM items"`, { stdout: '"changes": 50' }), null);
+  assert.equal(seen.length, n, 'reads and previews are not logged');
+});
