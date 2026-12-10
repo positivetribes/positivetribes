@@ -120,3 +120,25 @@ test('git: a branch switch in a main checkout with uncommitted changes is refuse
   assert.equal(run('git worktree add ../wt feature'), null);
   assert.equal(run('git commit -m "checkout feature"'), null);
 });
+
+test('bash: clearing Eric\'s own bells passes; anything else in the same SQL still asks (2026-12-10)', () => {
+  const hub = sql => bash(`cd hub && npx wrangler -c wrangler.jsonc d1 execute hub-db --remote --json --command "${sql}"`);
+  const admin = sql => bash(`npx wrangler -c wrangler.jsonc d1 execute positivetribes-admin-db --remote --json --command "${sql}"`);
+  assert.equal(hub('INSERT INTO notification_reads (user_id, event_id, cleared) VALUES (1,763,1),(1,764,1) ON CONFLICT (user_id, event_id) DO UPDATE SET cleared = 1'), null);
+  assert.equal(admin("INSERT OR IGNORE INTO backlog_cleared (backlog, event_id) VALUES ('uep-hub',763),('uep-hub',764)"), null);
+  // Another user's bell, another table, a second statement, or the bell table on the wrong database: ask.
+  assert.equal(hub('INSERT INTO notification_reads (user_id, event_id, cleared) VALUES (2,763,1)'), 'ask');
+  assert.equal(hub('INSERT INTO notification_reads (user_id, event_id, cleared) VALUES (1,763,1); UPDATE items SET status=1'), 'ask');
+  assert.equal(hub("UPDATE items SET status='built' WHERE id=292 AND client_id=1; INSERT INTO notification_reads (user_id, event_id, cleared) VALUES (1,763,1)"), 'ask');
+  assert.equal(admin("INSERT OR IGNORE INTO backlog_cleared (backlog, event_id) VALUES ('uep-hub',(SELECT 1))"), 'ask');
+  assert.equal(bash("npx wrangler d1 execute hub-db --remote --command \"INSERT OR IGNORE INTO backlog_cleared (backlog, event_id) VALUES ('uep-hub',1)\""), 'ask');
+});
+
+test('bash: the whole SQL is judged, not just the text before its first ; or parenthesis', () => {
+  assert.equal(bash('npx wrangler d1 execute hub-db --remote --command "SELECT 1; DELETE FROM items"'), 'ask');
+  assert.equal(bash('npx wrangler d1 execute hub-db --remote --command "SELECT (1); UPDATE items SET done=1"'), 'ask');
+  assert.equal(bash("npx wrangler d1 execute hub-db --remote --command 'SELECT title FROM items WHERE title = ''a;b'''"), null);
+  assert.equal(bash('npx wrangler d1 execute hub-db --remote --command="DELETE FROM x"'), 'ask');
+  assert.equal(bash('npx wrangler d1 execute hub-db --remote --command "SELECT \\"x"'), null);
+  assert.equal(bash('npx wrangler d1 execute hub-db --remote --command "DELETE FROM x'), 'ask');   // unclosed quote
+});

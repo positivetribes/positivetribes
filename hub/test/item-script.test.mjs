@@ -99,3 +99,19 @@ test('a reply that asks the client to do something cannot close the question in 
   assert.match(buildSql(q, { answer: 'To retest, press Run now.', asks_back: 1 }), /asks_back = 1/);
   assert.equal(parseArgs(['uep', '275', '--asks-nothing']).changes.asks_nothing, true);
 });
+
+test('--status logs the status event in the app\'s words, and declining closes the item', () => {
+  const problem = { ...item, kind: 'problem', status: 'new', title: 'Email did not say Climb On' };
+  const built = buildSql(problem, parseArgs(['uep', '292', '--status', 'built']).changes);
+  assert.match(built, /^UPDATE items SET status = 'built', updated_at/);
+  assert.match(built, /'status', 'Email did not say Climb On', 'problem', 'Fixed, ready to retest'/);
+  assert.equal(built.split('\n').length, 2);
+  const declined = buildSql({ ...item, status: 'new' }, { status: 'declined' });
+  assert.match(declined, /status = 'declined', done = 1/);
+  assert.doesNotMatch(declined, /'done'/);
+  assert.match(buildSql({ ...item, tier: 'nice', status: 'new' }, { status: 'planned' }), /'status', 'T-shirt sizes', 'change', 'On the wishlist'/);
+  assert.match(buildSql({ ...item, status: 'declined', done: 1 }, { status: 'planned' }), /status = 'planned', done = 0/);
+  assert.match(buildSql({ ...item, status: 'built', done: 1 }, { done: 0 }), /status = 'new', done = 0/);
+  assert.throws(() => buildSql({ ...item, kind: 'question' }, { status: 'built' }), /changes and problems/);
+  assert.throws(() => parseArgs(['uep', '1', '--status', 'shipped']), /--status is one of/);
+});

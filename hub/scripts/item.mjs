@@ -9,6 +9,7 @@
 // Changes: --done | --reopen   --answer "text" (on a question: adds Eric's reply to its thread)   --phase review|prototype|full|later   --tier must|nice|idea
 //          --due YYYY-MM-DD|none   --title "text"   --details "text"
 //          --asks-back | --no-asks-back   (a question: our answer asks the client something back)
+//          --status new|planned|built|declined   (a change or problem: logs the status event the app logs)
 //          --asks-nothing   (closing a question with --answer --done when the reply looks like it asks something)
 // Without --apply it only looks the item up and prints the SQL it would run.
 import { execFileSync } from 'node:child_process';
@@ -33,6 +34,11 @@ export function sq(value) {
 }
 
 export const KINDS = ['change', 'question', 'problem'];
+// The app's status words (src/index.js STATUS_NAMES), so the client's bell reads the same as a status picked in the hub.
+export const STATUS_NAMES = {
+  change: { new: 'New', planned: 'Planned', built: 'Built, ready to test', declined: 'Not doing' },
+  problem: { new: 'Reported', planned: 'Fixing', built: 'Fixed, ready to retest', declined: 'Not fixing' }
+};
 
 export function parseArgs(argv) {
   const [slug, rawId, ...rest] = argv;
@@ -57,7 +63,10 @@ export function parseArgs(argv) {
     else if (flag === '--no-asks-back') changes.asks_back = 0;
     else if (flag === '--asks-nothing') changes.asks_nothing = true;
     else if (flag === '--details') changes.details = value();
-    else if (flag === '--phase') {
+    else if (flag === '--status') {
+      changes.status = value();
+      if (!STATUS_NAMES.change[changes.status]) throw new Error(`--status is one of ${Object.keys(STATUS_NAMES.change).join(', ')}.`);
+    } else if (flag === '--phase') {
       changes.phase = value();
       if (!PHASE_NAMES[changes.phase]) throw new Error(`--phase is one of ${Object.keys(PHASE_NAMES).join(', ')}.`);
     } else if (flag === '--tier') {
@@ -73,7 +82,7 @@ export function parseArgs(argv) {
     if (changes[key] !== undefined && changes[key].length > max) throw new Error(`--${key} is longer than ${max} characters.`);
   }
   if (changes.title !== undefined && !changes.title.trim()) throw new Error('--title cannot be empty.');
-  if (!Object.keys(changes).length) throw new Error('Nothing to change. Add --done, --answer, --phase, --tier, --due, --title, --details or --asks-back.');
+  if (!Object.keys(changes).length) throw new Error('Nothing to change. Add --done, --answer, --status, --phase, --tier, --due, --title, --details or --asks-back.');
   return { slug, id: Number(rawId), changes, apply };
 }
 
@@ -156,9 +165,21 @@ export function buildSql(item, changes, actor = ACTOR) {
     sets.push(`answer = ${sq(changes.answer)}`);
     if (changes.answer) event('answered', clip(changes.answer));
   }
-  if (changes.done !== undefined && changes.done !== item.done) {
-    sets.push(`done = ${changes.done}`);
-    event(changes.done ? 'done' : 'reopened');
+  // Status, as the app sets it: declining closes the item, leaving declined reopens it, and the status event stands in
+  // for the done/reopened one. Reopening by hand starts a change or problem over as new.
+  let done = changes.done;
+  if (changes.status !== undefined) {
+    if (!STATUS_NAMES[item.kind]) throw new Error('Only changes and problems have a status.');
+    if (changes.status !== item.status) {
+      sets.push(`status = ${sq(changes.status)}`);
+      if (done === undefined) done = changes.status === 'declined' ? 1 : item.status === 'declined' ? 0 : item.done;
+      const wish = item.kind === 'change' && next.tier !== 'must' && changes.status === 'planned';
+      event('status', wish ? 'On the wishlist' : STATUS_NAMES[item.kind][changes.status]);
+    }
+  } else if (STATUS_NAMES[item.kind] && item.done && done === 0 && item.status !== 'new') sets.push(`status = 'new'`);
+  if (done !== undefined && done !== item.done) {
+    sets.push(`done = ${done}`);
+    if (changes.status === undefined || changes.status === item.status) event(done ? 'done' : 'reopened');
   }
   if (changes.tier !== undefined && changes.tier !== item.tier) {
     sets.push(`tier = ${sq(changes.tier)}`);
@@ -218,7 +239,7 @@ async function main() {
   if (args.isNew) return addNew(args);
   const { slug, id, changes, apply } = args;
   const out = JSON.parse(wrangler(['--json', '--command',
-    `SELECT i.id, i.client_id, i.project_id, i.kind, i.title, i.details, i.answer, i.tier, i.phase, i.done, i.due_date, i.asks_back
+    `SELECT i.id, i.client_id, i.project_id, i.kind, i.title, i.details, i.answer, i.tier, i.phase, i.done, i.due_date, i.asks_back, i.status
      FROM items i JOIN clients c ON c.id = i.client_id WHERE c.slug = ${sq(slug)} AND i.id = ${id}`]));
   const item = out[0].results[0];
   if (!item) throw new Error(`No item ${id} for client ${slug}.`);
