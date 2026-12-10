@@ -593,7 +593,8 @@ export const lastSeenBy = people => people.reduce((map, p) => {
   return map;
 }, {});
 
-async function loadInbox(env, db, today, backlogs) {
+// Exported for scripts/bell.mjs, which shows the same Inbox from the command line.
+export async function loadInbox(env, db, today, backlogs) {
   const since = addDays(today, -INBOX_DAYS);
   const [cleared, ...results] = await Promise.all([
     db.prepare('SELECT backlog, event_id FROM backlog_cleared WHERE cleared_at >= ?').bind(since).all(),
