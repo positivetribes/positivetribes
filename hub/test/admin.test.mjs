@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { database } from './helpers.mjs';
 import { accessIdentity } from '../src/access.js';
-import { handleAdmin, buildOverview, rankNow, buildMatch, buildClient, buildInbox, BACKLOGS, lastSeenBy, syncSteps } from '../src/admin.js';
+import { handleAdmin, buildOverview, rankNow, buildMatch, buildClient, buildInbox, BACKLOGS, lastSeenBy, syncSteps, openStepsForSync } from '../src/admin.js';
 import hub from '../src/index.js';
 
 const TEAM = 'positivetribes.cloudflareaccess.com';
@@ -176,6 +176,31 @@ test('the routine sees its own recent steps, done or dismissed too, so it reuses
   sqlite.exec("UPDATE next_steps SET status = 'dismissed' WHERE external_id = 'step:gmail:t1:fixed-price'");
   sqlite.exec("UPDATE next_steps SET created_at = '2020-01-01T00:00:00Z' WHERE external_id = 'step:gmail:t2:old'");
   assert.deepEqual((await syncSteps(db)).map(r => ({ ...r })), [{ external_id: 'step:gmail:t1:fixed-price', title: 'Send UEP the fixed price', status: 'dismissed' }]);
+});
+
+test('the routine sees every open step, and closes only its own kept promises', async () => {
+  const { db, sqlite } = database();
+  const post = body => call(db, 'POST', '/api/admin/activity', body, { who: ROUTINE, origin: null });
+  await post({ steps: [
+    { external_id: 'step:gmail:t1:send-link', account_id: UEP, title: 'Send the sign-up link' },
+    { external_id: 'step:gmail:t1:logo', account_id: UEP, title: 'Add the logo' },
+    { external_id: 'step:gmail:t2:price', account_id: UEP, title: 'Send the price' }
+  ] });
+  await call(db, 'POST', '/api/admin/steps', { accountId: UEP, title: 'Send Step 3 fixed price', dueDate: '2026-12-18' });
+  sqlite.exec("UPDATE next_steps SET sf_task_id = '00TPr000019zzzzMAA' WHERE external_id = 'step:gmail:t2:price'");
+  const open = await openStepsForSync(db);
+  assert.equal(open.length, 4);
+  assert.ok(open.some(s => s.source === 'you' && s.title === 'Send Step 3 fixed price' && s.due_date === '2026-12-18'));
+  assert.ok(open.every(s => !('sf_task_id' in s)));
+
+  const r = await post({ done_steps: ['step:gmail:t1:send-link', 'step:gmail:t2:price', 'step:gmail:nope'] });
+  assert.equal(r.body.closed, 1);
+  const status = id => sqlite.prepare('SELECT status FROM next_steps WHERE external_id = ?').get(id).status;
+  assert.equal(status('step:gmail:t1:send-link'), 'done');
+  assert.equal(status('step:gmail:t1:logo'), 'open');
+  assert.equal(status('step:gmail:t2:price'), 'open', 'a step linked to a Salesforce Task is left to Eric');
+  assert.equal(sqlite.prepare("SELECT status FROM next_steps WHERE source = 'you'").get().status, 'open');
+  assert.equal((await post({ done_steps: 'step:gmail:t1:logo' })).status, 400);
 });
 
 test('a reply step closes itself once Eric sent the latest message', async () => {
