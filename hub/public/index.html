@@ -968,6 +968,13 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
           h('span', { class: 'meta cc-sync', id: 'cc-sync', title: 'When the daily routine last pulled your emails and meetings in. Salesforce itself is read live.' })),
         box, h('div', { class: 'cc', id: 'cc-found', hidden: true }));
     }
+    // On a phone the tab row scrolls sideways; bring the current tab to its middle so you can see which tab you are on.
+    // Only the row scrolls (scrollLeft), never the page.
+    const ccTabs = $('cc-tabs'), onTab = ccTabs && ccTabs.querySelector('[aria-current]');
+    if (onTab && ccTabs.scrollWidth > ccTabs.clientWidth) {
+      const row = ccTabs.getBoundingClientRect(), at = onTab.getBoundingClientRect();
+      ccTabs.scrollLeft += at.left - row.left - (row.width - at.width) / 2;
+    }
     state.ccView = view;
     ideaButton();
     // Improve this hub is the same view as in a client workspace, showing every client's ideas and Positive Tribes' own.
