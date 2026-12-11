@@ -228,13 +228,10 @@ function recordWrite({ dbs, rows }) {
     const safe = t => String(t).replace(/[^\w ,.-]/g, '');
     const where = safe(basename(process.cwd()));
     const msg = `${rows} rows changed in ${safe(dbs.join(', '))}. Check the ${where} session.`;
-    // terminal-notifier (brew) makes a click bring Terminal forward. osascript is the fallback, but macOS
-    // credits its notifications to Script Editor, so clicking one opens an empty Script Editor window.
-    try {
-      execFileSync('terminal-notifier', ['-title', 'Production write', '-subtitle', where, '-message', msg, '-sound', 'Basso', '-activate', 'com.apple.Terminal', '-group', 'prod-write'], { timeout: 3000, stdio: 'ignore', env: { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}` } });
-    } catch {
-      try { execFileSync('osascript', ['-e', `display notification "${msg}" with title "Production write" subtitle "${where}" sound name "Basso"`], { timeout: 3000, stdio: 'ignore' }); } catch {}
-    }
+    // macOS credits osascript notifications to Script Editor, so a click opens an empty Script Editor window:
+    // everything needed is in the banner. (terminal-notifier can't help: Homebrew's build is ad-hoc signed and
+    // macOS refuses it notification permission.)
+    try { execFileSync('osascript', ['-e', `display notification "${msg}" with title "Production write" subtitle "${where}" sound name "Basso"`], { timeout: 3000, stdio: 'ignore' }); } catch {}
   }
 }
 
