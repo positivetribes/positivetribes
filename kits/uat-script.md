@@ -21,9 +21,10 @@ How every client's acceptance tests are written, for any project. The client run
 - Each step is a checkbox list item (Google Docs `BULLET_CHECKBOX`), never a numbered list, so the client can tick it.
 - Each step starts with its number, **test.step**: `4.3` is Test 4, step 3. Type it as text at the start of the step, 8 pt, grey (#737373). Numbering restarts at 1 for each test.
 - Say in "How this works" that the small number is the one to quote when reporting a problem, and give "4.3" as the example in Reporting a problem.
-- In Markdown copies: `- [ ] 4.3 Book today's date ...`.
+- In Markdown copies: `- [ ] 4.3 Book today's date ...` (a changed one: `- [ ] 4.3 · changed Dec 11 Book ...`).
 - Each step says what to do, then what they should see.
 - When steps are added, removed or split, renumber that test and update any "step N" cross-references in it.
+- Once a tab has gone to the client, mark every test or step added or changed after that with a small date right after its number, in the same 8 pt grey: `4.3 · added Dec 11` or `4.3 · changed Dec 11` (on a test heading: `Test 4 · added Dec 11`). Keep the dates when renumbering. A removed step just goes; say so in the hub reply or email that announces the change. (Tammie prints the script, marks it up and notes hub numbers on it, so a dated line shows her what's new; UEP hub idea 12, 2026-12-10.)
 - Made-up test data with dates (bookings, missed dates, deadlines) must still work after the testing window ends: set any upcoming date the client opens after the window's last day, and say in the step which date to open. (UEP Test 15 pointed at Dec 6, which passed mid-test; hub #286.)
 
 Why: a client counting checkboxes cites the wrong step, and a long label like "UAT4.11.1" is more than they need (UEP, hub idea 10, 2026-12-09).
