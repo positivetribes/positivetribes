@@ -4,6 +4,7 @@ import { clientTimeline } from './timeline.js';
 import { pushRequirements, requirementTokens, requirementRefsFor } from './requirements.js';
 import { accessIdentity } from './access.js';
 import { handleAdmin, localDay, taskStatus } from './admin.js';
+import { dayMT, parseUtc } from './businesshours.js';
 import { runSupportWatch } from './supportwatch.js';
 import { runClientInstant, runClientDigest, setEmailPref } from './clientmail.js';
 import { runMapDigest } from './mapdigest.js';
@@ -152,7 +153,7 @@ export async function answerDaysFor(db, clientId) {
   const { results } = await db.prepare(
     `SELECT item_id, MAX(at) AS at FROM events WHERE client_id = ? AND action = 'answered' GROUP BY item_id`
   ).bind(clientId).all();
-  return new Map(results.map(e => [e.item_id, String(e.at).slice(0, 10)]));
+  return new Map(results.map(e => [e.item_id, dayMT(parseUtc(e.at))]));
 }
 
 async function listReleases(db, clientId) {

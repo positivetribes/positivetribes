@@ -8,6 +8,7 @@
 import { loadRequirements, refsByCard } from './requirements.js';
 import { loadDependencies, hubToday } from './decisions.js';
 import { windowEnd } from './dates.js';
+import { dayMT, parseUtc } from './businesshours.js';
 
 // Risk rules, kept as config so they can be tuned without touching the logic.
 export const RISK = { milestoneDays: 14, questionDays: 10, taskWeekDays: 7, answeredDays: 3 };
@@ -121,16 +122,16 @@ export async function loadMap(db, { today = hubToday(), tasks = null, taskStatus
       // but not closed (waiting on us).
       const asked = own(items.results).filter(i => i.project_id === p.id && i.kind === 'question');
       const to_close = asked.filter(i => i.answered)
-        .map(i => ({ id: i.id, number: i.number, title: i.title, owner: i.owner, age: daysBetween(String(i.updated_at || i.created_at).slice(0, 10), today) }))
+        .map(i => ({ id: i.id, number: i.number, title: i.title, owner: i.owner, age: daysBetween(dayMT(parseUtc(i.updated_at || i.created_at)), today) }))
         .sort((a, b) => b.age - a.age);
       const questions = asked.filter(i => !i.answered)
-        .map(i => ({ id: i.id, number: i.number, title: i.title, owner: i.owner, due_date: i.due_date || null, age: daysBetween(String(i.created_at).slice(0, 10), today) }))
+        .map(i => ({ id: i.id, number: i.number, title: i.title, owner: i.owner, due_date: i.due_date || null, age: daysBetween(dayMT(parseUtc(i.created_at)), today) }))
         .sort((a, b) => (a.due_date || '9').localeCompare(b.due_date || '9') || b.age - a.age);
       // Step 3 of the requirement links plan: open changes In the build that nothing signed covers, and requirement rows
       // that cite a card number this client doesn't have. Only for a project whose requirements file syncs.
       const unlinked = req ? cItems.filter(i => i.project_id === p.id && i.kind === 'change' && i.phase === 'full' && !i.done
         && !linkedCards.has(i.number) && !i.agreement_ref && !i.approved)
-        .map(i => ({ id: i.id, number: i.number, title: i.title, owner: i.owner, age: daysBetween(String(i.created_at).slice(0, 10), today) })) : [];
+        .map(i => ({ id: i.id, number: i.number, title: i.title, owner: i.owner, age: daysBetween(dayMT(parseUtc(i.created_at)), today) })) : [];
       const missing_cards = req ? req.rows.filter(r => r.state === 'agreed' && r.hub_refs)
         .flatMap(r => String(r.hub_refs).split(',').map(Number).filter(n => n && !numbers.has(n)).map(number => ({ ref: r.ref, number }))) : [];
       const undecided = own(items.results).filter(i => i.project_id === p.id && i.kind !== 'question' && i.phase === 'review').length;

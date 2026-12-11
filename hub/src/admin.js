@@ -10,7 +10,7 @@ import { TIERS, BOOST, COURTESY_MANY, planFor, ensureGrants, ledgerOf, balanceOf
 import { InputError } from './triage.js';
 import { CARD_QUIET } from './boards.js';
 import { changesSince, stateOf, stateSpan } from './itemstate.js';
-import { addBusinessHours, formatMT, parseUtc, SUPPORT } from './businesshours.js';
+import { addBusinessHours, dayMT, formatMT, parseUtc, SUPPORT } from './businesshours.js';
 import { patchAdmin, patchInbox, aiCost } from './patch.js';
 import { replyAdmin } from './reply.js';
 import { estimateAdmin, estimateLists, donatedTotals, donatedRows } from './estimates.js';
@@ -462,9 +462,9 @@ export function buildInbox(backlogs, results, cleared, ownNames) {
     const rows = new Map();
     for (const e of events) {
       if (done.has(b.key + ':' + e.id) || isOwn(e.actor, ownNames)) continue;
-      // Plan board ticks and moves fold into one row per client per day (UTC); other card changes are a row per card.
+      // Plan board ticks and moves fold into one row per client per Denver day; other card changes are a row per card.
       if (e.item_kind === 'card' && CARD_QUIET.includes(e.action)) {
-        const key = 'cardday:' + e.at.slice(0, 10), was = rows.get(key);
+        const key = 'cardday:' + dayMT(parseUtc(e.at)), was = rows.get(key);
         const count = { ...(was?.count || { card_done: 0, card_reopened: 0, card_moved: 0 }) };
         count[e.action]++;
         const titles = [...new Set([...(was?.titles || []), e.item_title])];
