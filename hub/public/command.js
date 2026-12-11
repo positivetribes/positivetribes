@@ -1064,9 +1064,13 @@ window.CommandCenter = function createCommandCenter({ api: hubApi }) {
     milestone_open: ['Open the workspace', `#/${slug}/home`],
     no_timeline: ['Add to the Timeline', '#/command/timeline']
   })[r.kind];
+  // A flag about one item reads as one row ("Past due: #990 Which fields… · Robin · 4 days past due"); two or more keep the
+  // count line and the list (Map design review 2026-12-09, hub idea 9).
+  const MAP_ONE = { question_overdue: 'Past due', question_waiting: 'Waiting', answered_open: 'Answered, ready to close', unlinked_build: 'In the build, no requirement' };
   const riskBody = (r, slug) => {
     if (r.items && r.items.length) return `${r.items.length} Salesforce Task${r.items.length > 1 ? 's' : ''} overdue<ul class="map-risk-items">${r.items.map(x => `<li>${mapTask(x)} · due ${esc(mapDay(x.due))} · ${mapAgo(x.late)} late</li>`).join('')}</ul>`;
     if (r.questions && r.questions.length && slug) {
+      if (r.questions.length === 1 && MAP_ONE[r.kind]) return `${esc(MAP_ONE[r.kind])}: ${mapItem(slug, r.questions[0])} · ${mapMeta(r.questions[0], MAP_VERB[r.kind] || 'asked')}`;
       return `${esc(r.text.replace(/:.*$/, ''))}<ul class="map-risk-items">${r.questions.map(q => `<li>${mapItem(slug, q)} · ${mapMeta(q, MAP_VERB[r.kind] || 'asked')}</li>`).join('')}</ul>`;
     }
     const act = slug && mapAction(r, slug);
