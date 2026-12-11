@@ -157,3 +157,13 @@ test('a closed Salesforce Task clears its blocker; an open one waits; one Salesf
   const map = await loadMap(db, { today: '2026-12-10', taskStatus: new Map([['00TAAAAAAAAAAAA', { closed: true, due: null }]]) });
   assert.ok(!map[0].projects[0].waiting.some(d => d.blocker.kind === 'sf_task'));
 });
+
+test('a question asked on a Denver evening is aged from that Denver day, not the UTC date', async () => {
+  const { db } = setup();
+  // 03:00 UTC on Nov 21 is 8 pm on Nov 20 in Denver: two days before Nov 22, not one.
+  await db.prepare(`INSERT INTO items (client_id, project_id, kind, title, tier, phase, position, due_date, created_at)
+    VALUES (1, 2, 'question', 'Evening question', 'must', 'full', 9, '', '2026-11-21 03:00:00')`).run();
+  const map = await loadMap(db, { today: '2026-11-22', tasks: [] });
+  const q = map.find(c => c.slug === 'uep').projects.find(p => p.slug === 'fundraising').questions.find(x => x.title === 'Evening question');
+  assert.equal(q.age, 2);
+});

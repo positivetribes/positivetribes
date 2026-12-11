@@ -1203,7 +1203,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         c.link && h('span', { class: 'pb-link', title: c.link.item_id ? 'Ticks itself when ' + c.link.label + ' is answered or closed' : 'Ticks itself when ' + c.link.label + ' is signed off' },
           c.link.item_id ? h('a', { href: c.link.legacy ? link('old', Number(c.link.label.slice(1))) : link('backlog', c.link.item_id), onclick: e => e.stopPropagation() }, 'Follows ' + c.link.label) : 'Follows ' + c.link.label)),
       c.details && !c.done && h('div', { class: 'det' }, clip(c.details, 260)),
-      c.done && c.done_by && h('div', { class: 'by' }, 'Done by ' + c.done_by + (c.done_at ? ', ' + planDay(c.done_at) : '')));
+      c.done && c.done_by && h('div', { class: 'by' }, 'Done by ' + c.done_by + (c.done_at ? ', ' + planDay(mtDay(c.done_at)) : '')));
   }
 
   function laneNode(board, lane, ro, shown) {
@@ -1417,7 +1417,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
                 h('span', { class: 'pill stage ' + r.stage }, STAGES[r.stage])),
               // Positive Tribes sees every phase's links, even before the client does.
               (r.stage === 'signed_off' && r.signed_off_at || (isPt && (r.url || r.script_url))) && h('div', { class: 'rel-sub' },
-                r.stage === 'signed_off' && r.signed_off_at && h('span', { class: 'meta' }, 'Signed off by ' + r.signed_off_by + ', ' + longDate(r.signed_off_at.slice(0, 10))),
+                r.stage === 'signed_off' && r.signed_off_at && h('span', { class: 'meta' }, 'Signed off by ' + r.signed_off_by + ', ' + longDate(mtDay(r.signed_off_at))),
                 isPt && r.url && h('a', { class: 'admin-link', href: r.url, target: '_blank', rel: 'noopener' }, 'Open'),
                 isPt && r.script_url && h('a', { class: 'admin-link', href: r.script_url, target: '_blank', rel: 'noopener' }, 'Test script'))))),
           // The project's own count and links, set apart below the phases (a ruled single line on a wide card).
@@ -1522,7 +1522,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       const alt = h('input', { type: 'text', value: p.alt, maxlength: '200', 'aria-label': 'Description of photo ' + p.id });
       return h('li', {}, photoImg(p), h('div', { class: 'stack', style: 'gap:6px' },
         h('div', { class: 'row' }, role, focus, alt),
-        h('p', { class: 'meta' }, 'Permission: ' + p.consent + ' \u00b7 added ' + longDate(String(p.created_at || '').slice(0, 10))),
+        h('p', { class: 'meta' }, 'Permission: ' + p.consent + ' \u00b7 added ' + longDate(mtDay(p.created_at))),
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn small', onclick: () => photoCall(base() + '/photos/' + p.id, patch({ role: role.value, focus: focus.value, alt: alt.value })) }, 'Save'),
           h('button', { type: 'button', class: 'btn ghost small', onclick: () => { if (confirm('Remove this photo from ' + state.client.name + '\u2019s hub? The stored file is deleted too.')) photoCall(base() + '/photos/' + p.id, { method: 'DELETE' }); } }, 'Remove'))));
@@ -1680,7 +1680,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       b && careMeter(b),
       c.history && c.history.length > 0 && h('details', {}, h('summary', {}, 'Credit history'),
         h('ul', { class: 'docs' }, c.history.slice(0, 30).map(r => h('li', {},
-          h('div', { class: 'doc-title' }, h('b', {}, CARE_HISTORY[r.kind] || r.kind), h('span', { class: 'meta' }, (r.note || '') + ' · ' + r.at.slice(0, 10))),
+          h('div', { class: 'doc-title' }, h('b', {}, CARE_HISTORY[r.kind] || r.kind), h('span', { class: 'meta' }, (r.note || '') + ' · ' + mtDay(r.at))),
           h('span', { class: 'pill doc' }, (r.credits > 0 ? '+' : '') + r.credits))))),
       c.live.length > 0 && h('div', {}, h('a', { class: 'btn', href: link('backlog'), onclick: startRequest }, 'Request an improvement')));
   }
@@ -2024,7 +2024,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         // A pick list's summary already says "2 of 3 parts · 2 hours · $100", so the decision line only adds who and when.
         const words = chosenPick ? { approved_now: 'Added to the build', approved_later: 'Planned for after launch · ' + e.credits_label }[e.status]
           : { approved_now: 'Added to the build · ' + (e.donated ? 'donated (' + e.price_label + ' value)' : e.price_label), approved_later: 'Planned for after launch · ' + e.credits_label, not_now: 'Not now: it stays on the wishlist' }[e.status];
-        nodes.push(h('p', {}, h('b', {}, words), e.decided_by ? ' · ' + e.decided_by : '', e.decided_at ? ', ' + shortDate(e.decided_at.slice(0, 10)) : ''));
+        nodes.push(h('p', {}, h('b', {}, words), e.decided_by ? ' · ' + e.decided_by : '', e.decided_at ? ', ' + shortDate(mtDay(e.decided_at)) : ''));
       }
     }
     if (ptNow) {
@@ -2211,10 +2211,12 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
   const longDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
   const shortDate = iso => new Date(iso + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   // A stored UTC time ("2026-12-06 01:30:00") as Denver's calendar day, so evening entries don't show as tomorrow.
+  // A stored UTC time as milliseconds (a bare "2026-12-06 01:30:00" would otherwise be read as the viewer's local time).
+  const utcMs = at => { const s = String(at || ''); return Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(s) ? s : s.replace(' ', 'T') + 'Z'); };
   const mtDay = at => {
     const s = String(at || '');
     if (!s || /^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-    const t = Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(s) ? s : s.replace(' ', 'T') + 'Z');
+    const t = utcMs(s);
     return Number.isNaN(t) ? s.slice(0, 10) : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
   };
   // Days from today to iso: calendar days, or for business-day windows the weekdays still to come (weekends skipped).
@@ -2791,14 +2793,14 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
     const live = !editing && !state.preview;
     // Two replies on the same day also show the time, since the tooltip never shows on a phone.
     const days = list.map(r => replyDay(r.created_at));
-    const when = (r, n) => days[n] + (days.filter(d => d === days[n]).length > 1 ? ', ' + new Date(r.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase() : '');
+    const when = (r, n) => days[n] + (days.filter(d => d === days[n]).length > 1 ? ', ' + new Date(utcMs(r.created_at)).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase() : '');
     return h('section', { class: 'answer thread', 'aria-label': 'Answers to ' + item.title },
       h('b', {}, head, list.length > 1 && h('span', { class: 'answer-date' }, ' · ' + list.length + (item.done ? '' : ' replies'))),
       h('ol', { class: 'replies' }, list.map((r, n) => h('li', { class: 'reply', id: 'reply-' + r.id },
         h('div', { class: 'reply-meta' },
           h('strong', {}, r.name),
           r.pt && r.name !== 'Positive Tribes' && h('span', { class: 'pt-tag' }, 'Positive Tribes'),
-          h('span', { title: new Date(r.created_at).toLocaleString() }, when(r, n) + (r.edited_at ? ' · edited' + (r.edited_by ? ' by ' + r.edited_by : '') : '')),
+          h('span', { title: new Date(utcMs(r.created_at)).toLocaleString() }, when(r, n) + (r.edited_at ? ' · edited' + (r.edited_by ? ' by ' + r.edited_by : '') : '')),
           live && r.editable && h('span', { class: 'reply-acts' },
             h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Edit ' + (r.mine ? 'your' : r.name + '’s') + ' reply from ' + days[n],
               onclick: () => { Object.assign(state, { editing: item.id, editMode: 'reply', replyEdit: r.id, conflict: null, confirmReply: null }); render(); const f = $('e-reply-edit'); if (f) f.focus(); } }, 'Edit'))),
@@ -3176,7 +3178,7 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
       i.details && h('p', { class: 'muted' }, i.details),
       shotList(i),
       i.note ? h('div', { class: 'answer' }, h('b', {}, 'Positive Tribes'), h('p', {}, i.note)) : !isPt && h('p', { class: 'meta' }, IDEA_HELP[i.status]),
-      h('div', { class: 'meta' }, (i.added_by || 'Someone') + ' · ' + i.created_at.slice(0, 10) + (i.shipped_at ? ' · shipped ' + i.shipped_at.slice(0, 10) : '')),
+      h('div', { class: 'meta' }, (i.added_by || 'Someone') + ' · ' + mtDay(i.created_at) + (i.shipped_at ? ' · shipped ' + mtDay(i.shipped_at) : '')),
       isPt && h('div', { class: 'actions' }, h('span', { class: 'meta' }, 'Decide:'), h('span', { class: 'seg small', role: 'group', 'aria-label': 'Status of ' + i.title },
         IDEA_STATUS.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(i.status === k), onclick: () => i.status !== k && actIdea('/' + i.id, patch({ status: k })) }, l)))),
       (isPt || i.status === 'new') && h('div', { class: 'actions' }, h('span', { class: 'spacer' }),
