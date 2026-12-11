@@ -2998,7 +2998,16 @@ select.client-switch:focus-visible{outline:2px solid var(--muted);outline-offset
         h('p', { class: 'meta' }, 'Saved to the question right away, not to your reply.'),
         itemShotsEditor(item), itemFilesEditor(item))
       : !editingReply && [itemShotsEditor(item), itemFilesEditor(item)];
-    return h('form', { class: 'card stack', 'data-item': item.id, onsubmit: submit },
+    // A screenshot pasted anywhere in the form saves to the item, as the screenshot box says (hub item 314, UEP:
+    // only the add forms took a paste, so Edit question silently dropped one).
+    const takePaste = e => {
+      const pasted = pastedImages(e);
+      if (!pasted.length || editingReply || item.done || state.preview) return;
+      e.preventDefault();
+      if (answering) state.attachOpen = item.id;
+      addItemShots(item, pasted);
+    };
+    return h('form', { class: 'card stack', 'data-item': item.id, onsubmit: submit, onpaste: takePaste },
       !editingReply && conflictNote(item),
       asText ? h('div', {}, h('h3', {}, item.title), item.details && h('p', { class: 'muted', style: 'white-space:pre-line' }, item.details))
         : [h('div', {}, h('label', { for: 'e-title' }, rewording ? 'Question' : 'Title'), title),
