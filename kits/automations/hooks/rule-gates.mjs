@@ -19,7 +19,7 @@
 //   note  Google Docs edit that mentions a proposal or outline: run proposal-checker before the PDF goes out
 import { readFileSync, existsSync, statSync, appendFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 
 export function decide(input, { exists = existsSync, repo = repoOf, dirty = isDirty, record = recordWrite } = {}) {
@@ -224,7 +224,17 @@ function recordWrite({ dbs, rows }) {
     appendFileSync(join(dir, 'prod-writes.log'), `${new Date().toISOString()}\t${dbs.join(',')}\t${rows} rows\t${process.cwd()}\n`);
   } catch {}
   if (rows > MAX_ROWS && process.platform === 'darwin') {
-    try { execFileSync('osascript', ['-e', `display notification "${rows} rows changed in ${dbs.join(', ').replace(/[^\w ,-]/g, '')}. Check the session." with title "Production write" sound name "Basso"`], { timeout: 3000, stdio: 'ignore' }); } catch {}
+    // Name the session's folder: several sessions run at once and the alert must say which one wrote.
+    const safe = t => String(t).replace(/[^\w ,.-]/g, '');
+    const where = safe(basename(process.cwd()));
+    const msg = `${rows} rows changed in ${safe(dbs.join(', '))}. Check the ${where} session.`;
+    // terminal-notifier (brew) makes a click bring Terminal forward. osascript is the fallback, but macOS
+    // credits its notifications to Script Editor, so clicking one opens an empty Script Editor window.
+    try {
+      execFileSync('terminal-notifier', ['-title', 'Production write', '-subtitle', where, '-message', msg, '-sound', 'Basso', '-activate', 'com.apple.Terminal', '-group', 'prod-write'], { timeout: 3000, stdio: 'ignore', env: { ...process.env, PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ''}` } });
+    } catch {
+      try { execFileSync('osascript', ['-e', `display notification "${msg}" with title "Production write" subtitle "${where}" sound name "Basso"`], { timeout: 3000, stdio: 'ignore' }); } catch {}
+    }
   }
 }
 
