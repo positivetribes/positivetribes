@@ -723,6 +723,13 @@ export async function syncSteps(db) {
   return (await db.prepare("SELECT external_id, title, status FROM next_steps WHERE source = 'claude' AND external_id IS NOT NULL AND created_at >= ? ORDER BY external_id").bind(since).all()).results;
 }
 
+// Every open step, Eric's own and the routine's, so the routine does not suggest a promise Eric already tracks
+// under other words (it did: "Send UEP the fixed price" beside Eric's "Send Step 3 data move fixed price", 2026-12-11).
+// Titles, client and due date only; Salesforce Task ids stay here.
+export async function openStepsForSync(db) {
+  return (await db.prepare("SELECT account_id, title, due_date, source, external_id FROM next_steps WHERE status = 'open' ORDER BY COALESCE(due_date, '9999'), id LIMIT 400").all()).results;
+}
+
 // ---- Writes ----
 
 async function saveActivity(db, input) {
@@ -742,6 +749,8 @@ async function saveActivity(db, input) {
     if (!step || typeof step !== 'object') throw new InputError('Each step must be an object.');
     return { accountId: accountIdOf(step.account_id), title: text(step.title, 300, { required: true, label: 'Step' }), due: dateOf(step.due_date, 'due_date'), externalId: text(step.external_id, 300, { required: true, label: 'external_id' }) };
   });
+  // done_steps: external_ids of the routine's own commitment steps that a later message shows were kept.
+  const doneSteps = list(input.done_steps, 50, id => text(id, 300, { required: true, label: 'done_steps' }));
   const note = text(input.note, 1000, { label: 'note', multiline: true });
   const ids = [...items.map(i => i.externalId), ...steps.map(s => s.externalId)];
   const known = new Set();
@@ -782,6 +791,15 @@ async function saveActivity(db, input) {
         counts.closed++;
         statements.push(db.prepare("UPDATE next_steps SET status = 'done', done_at = ? WHERE id = ? AND status = 'open'").bind(doneAt, r.id));
       }
+    }
+  }
+  // Only the routine's own open suggestions close this way: never Eric's steps or one linked to a Salesforce Task.
+  if (doneSteps.length) {
+    const doneAt = new Date().toISOString();
+    const rows = (await db.prepare("SELECT id FROM next_steps WHERE status = 'open' AND source = 'claude' AND sf_task_id IS NULL AND external_id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(doneSteps)).all()).results;
+    for (const r of rows) {
+      counts.closed++;
+      statements.push(db.prepare("UPDATE next_steps SET status = 'done', done_at = ? WHERE id = ? AND status = 'open'").bind(doneAt, r.id));
     }
   }
   statements.push(db.prepare('INSERT INTO sync_runs (added, updated, removed, steps, note) VALUES (?, ?, ?, ?, ?)').bind(counts.added, counts.updated, counts.removed, counts.steps, note));
@@ -1119,15 +1137,16 @@ export async function handleAdmin(request, env, url, who) {
       if (!salesforceReady(env)) return json({ error: 'Salesforce is not connected.' }, 503);
       const auth = await salesforce(env);
       // AccountContactRelation covers each contact's own account plus any other accounts they are linked to.
-      const [accounts, relations, meta, lastSync, steps] = await Promise.all([
+      const [accounts, relations, meta, lastSync, steps, openSteps] = await Promise.all([
         records(auth, 'SELECT Id, Name, Website FROM Account WHERE IsPersonAccount = false AND Name != ' + quote(OWN_ACCOUNT) + ' ORDER BY Name LIMIT 200'),
         records(auth, 'SELECT AccountId, IsDirect, Contact.Name, Contact.Email FROM AccountContactRelation WHERE IsActive = true AND Account.IsPersonAccount = false LIMIT 2000'),
         db.prepare('SELECT * FROM client_meta').all(),
         db.prepare('SELECT ran_at FROM sync_runs ORDER BY id DESC LIMIT 1').first(),
-        syncSteps(db)
+        syncSteps(db),
+        openStepsForSync(db)
       ]);
       const contacts = relations.map(r => ({ AccountId: r.AccountId, IsDirect: r.IsDirect, Name: r.Contact?.Name, Email: r.Contact?.Email }));
-      return json({ today, timeZone: TIME_ZONE, lastSync: lastSync?.ran_at || null, clients: buildMatch(accounts, contacts, meta.results), steps });
+      return json({ today, timeZone: TIME_ZONE, lastSync: lastSync?.ran_at || null, clients: buildMatch(accounts, contacts, meta.results), steps, open_steps: openSteps });
     }
     if (route === 'POST /api/admin/activity') {
       return json({ ok: true, ...await saveActivity(db, await body(request)) });
