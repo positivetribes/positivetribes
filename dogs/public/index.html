@@ -103,6 +103,22 @@ textarea{min-height:60px;resize:vertical}
 #viewer img{width:100%;height:auto;border-radius:8px}
 #viewer .vbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 #viewer a{color:var(--accent)}
+.ins{border-top:1px dashed var(--line);padding-top:10px;display:flex;flex-direction:column;gap:4px}
+.ins-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ins-plan{font-weight:600}
+.ins .mono{font-family:var(--mono);font-size:13px}
+.ins a{color:var(--accent);font-weight:600;text-decoration:none;align-self:flex-start;padding:10px 0;margin:-8px 0}
+.ins a:hover{text-decoration:underline}
+.ins .pill{align-self:flex-start}
+button.link{border:0;background:none;padding:12px 10px;margin:-10px -10px;color:var(--accent);font-weight:600;font-size:13px;border-radius:4px;align-self:flex-start}
+button.link:hover{text-decoration:underline}
+.ded{display:flex;flex-direction:column;gap:4px;margin-top:2px}
+.meter{height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.meter span{display:block;height:100%;background:var(--accent);border-radius:99px}
+.ins-docs{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
+.ins-docs button{font-size:13px;padding:6px 12px;min-height:36px;border-radius:99px}
+fieldset.claimset{border:1px solid var(--line);border-radius:8px;padding:10px 12px 12px;margin:0;display:flex;flex-direction:column;gap:12px;min-width:0}
+fieldset.claimset legend{font-size:13px;font-weight:600;color:var(--muted);padding:0 4px}
 @media (max-width:520px){.row{grid-template-columns:80px 1fr}.row .pill{grid-column:2;justify-self:start}.grid2{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:no-preference){.row{transition:background .15s}}
 </style>
@@ -111,7 +127,7 @@ textarea{min-height:60px;resize:vertical}
   <header>
     <div>
       <h1><span class="r">Rosie</span> &amp; <span class="x">Roxy</span></h1>
-      <p class="sub">Vaccines, meds and vet visits</p>
+      <p class="sub">Vaccines, meds, vet visits and insurance</p>
     </div>
     <button class="primary" id="addBtn" type="button">+ Add record</button>
   </header>
@@ -135,6 +151,7 @@ textarea{min-height:60px;resize:vertical}
   </div>
 
   <section><h2>Needs attention <span class="count" id="cAttn">0</span></h2><div class="list" id="attn"></div></section>
+  <section id="claimsSec"><h2>Insurance claims <span class="count" id="cClaims">0</span></h2><div class="list" id="claims"></div></section>
   <section><h2>Coming up <span class="count" id="cLater">0</span></h2><div class="list" id="later"></div></section>
   <section><h2>History <span class="count" id="cDone">0</span></h2><div class="list" id="done"></div></section>
 </div>
@@ -163,6 +180,16 @@ textarea{min-height:60px;resize:vertical}
       <div class="field"><label for="fWeight">Weight (lb)</label><input id="fWeight" inputmode="decimal"></div>
     </div>
     <div class="field"><label for="fNotes">Notes</label><textarea id="fNotes"></textarea></div>
+    <fieldset class="claimset">
+      <legend>Vet bill and insurance claim</legend>
+      <div class="grid2">
+        <div class="field"><label for="fCost">Vet bill ($)</label><input id="fCost" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
+        <div class="field"><label for="fClaim">Claim</label>
+          <select id="fClaim"><option value="">No claim</option><option value="todo">To file</option><option value="filed">Filed, waiting</option><option value="paid">Paid</option><option value="denied">Denied</option></select></div>
+      </div>
+      <div class="field" id="reimbWrap" hidden><label for="fReimb">Amount reimbursed ($)</label><input id="fReimb" inputmode="decimal" placeholder="0.00" autocomplete="off"></div>
+      <span class="hint" id="claimHint"></span>
+    </fieldset>
     <div class="field">
       <span class="legend">Paperwork</span>
       <div class="docs" id="docList"></div>
@@ -182,6 +209,47 @@ textarea{min-height:60px;resize:vertical}
   </form>
 </dialog>
 
+<dialog id="pdlg">
+  <form id="pform">
+    <h3 id="pTitle">Insurance</h3>
+    <div class="grid2">
+      <div class="field"><label for="pInsurer">Insurer</label><input id="pInsurer" required maxlength="80" placeholder="e.g. Pets Best"></div>
+      <div class="field"><label for="pPlan">Plan</label>
+        <select id="pPlan"><option value="Accident &amp; illness">Accident &amp; illness</option><option value="Accident only">Accident only</option><option value="">Other</option></select></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="pNumber">Policy number</label><input id="pNumber" maxlength="40" autocomplete="off"></div>
+      <div class="field"><label for="pStart">Coverage start date</label><input id="pStart" type="date"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="pDeductible">Yearly deductible ($)</label><input id="pDeductible" inputmode="decimal" autocomplete="off"></div>
+      <div class="field"><label for="pReimb">Reimbursement (%)</label><input id="pReimb" inputmode="numeric" autocomplete="off"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="pLimit">Yearly limit ($)</label><input id="pLimit" inputmode="decimal" placeholder="Blank if unlimited" autocomplete="off"></div>
+      <div class="field"><label for="pPremium">Cost per year ($)</label><input id="pPremium" inputmode="decimal" autocomplete="off"></div>
+    </div>
+    <div class="grid2">
+      <div class="field"><label for="pPhone">Claims phone</label><input id="pPhone" type="tel" maxlength="30" autocomplete="off"></div>
+      <div class="field"><label for="pDays">Days to file a claim</label><input id="pDays" inputmode="numeric" placeholder="180" autocomplete="off"></div>
+    </div>
+    <div class="field"><label for="pNotes">Notes</label><textarea id="pNotes" placeholder="e.g. waiting periods, what isn't covered"></textarea></div>
+    <div class="field">
+      <span class="legend">Paperwork</span>
+      <div class="docs" id="pDocList"></div>
+      <label class="upload">+ Attach policy or claim form<input type="file" id="pFile" accept="image/*,application/pdf" multiple hidden></label>
+      <span class="hint" id="pDocHint"></span>
+    </div>
+    <div id="pConfirm" class="confirm" hidden>Remove this policy from the app?
+      <button type="button" class="danger" id="pConfirmDel">Remove</button><button type="button" id="pCancelDel">Keep it</button></div>
+    <div class="actions">
+      <button type="button" class="danger" id="pDelBtn" hidden>Remove policy</button>
+      <div class="right"><button type="button" id="pCancel">Cancel</button><button type="submit" class="primary" id="pSave">Save</button></div>
+    </div>
+    <div id="pErr" class="banner error" hidden></div>
+  </form>
+</dialog>
+
 <dialog id="viewer"><div class="vbody">
   <div class="vbar"><b id="vTitle"></b><span><a id="vOpen" target="_blank" rel="noopener">Open full size</a> <button type="button" id="vClose">Close</button></span></div>
   <img id="vImg" alt="">
@@ -190,19 +258,60 @@ textarea{min-height:60px;resize:vertical}
 <script>
 const DOGS=["Rosie","Roxy"];
 const SOON_DAYS=60;
-let pin="", records=[], filter="all", editing=null, loaded=false, curDocs=[];
+let pin="", records=[], policies={}, filter="all", editing=null, editingDog=null, loaded=false;
 const blobs=new Map();
 try{pin=localStorage.getItem("rr-pin")||""}catch(e){}
 try{const f=localStorage.getItem("rr-filter"); if(f) filter=f;}catch(e){}
 
 const $=id=>document.getElementById(id);
-const todayISO=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const todayISO=()=>iso(new Date());
 const toDate=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
 const daysUntil=s=>Math.round((toDate(s)-toDate(todayISO()))/86400000);
 const fmt=s=>toDate(s).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"});
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const addYears=(s,y)=>{const d=toDate(s);if(y<1){d.setMonth(d.getMonth()+Math.round(y*12))}else{d.setFullYear(d.getFullYear()+y)}return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const money=c=>"$"+(c/100).toLocaleString(undefined,{minimumFractionDigits:c%100?2:0,maximumFractionDigits:2});
+const centsIn=c=>c?(c%100?(c/100).toFixed(2):String(c/100)):"";
+// Dollars typed by a person ("$1,250.50") to whole cents; blank is 0, anything else unreadable is NaN.
+const toCents=s=>{const t=String(s??"").replace(/[$,\s]/g,"");if(!t)return 0;if(!/^\d+(\.\d{1,2})?$/.test(t))return NaN;return Math.round(Number(t)*100)};
+const wholeIn=(s,fallback)=>{const t=String(s??"").replace(/[%\s]/g,"");if(!t)return fallback;return /^\d+$/.test(t)?Number(t):NaN};
 const rel=n=>n===0?"today":n>0?(n<60?`in ${n} days`:`in ${Math.round(n/30.4)} mo`):(-n<60?`${-n} days ago`:`${Math.round(-n/30.4)} mo ago`);
+
+// The policy year that contains today (or the first one, if coverage hasn't started yet).
+function policyYear(p){
+  if(!p||!p.start_date) return null;
+  const s=toDate(p.start_date), t=toDate(todayISO());
+  if(s>t) return {start:p.start_date,renew:addYears(p.start_date,1),future:true};
+  let start=new Date(t.getFullYear(),s.getMonth(),s.getDate());
+  if(start>t) start=new Date(t.getFullYear()-1,s.getMonth(),s.getDate());
+  return {start:iso(start),renew:addYears(iso(start),1),future:false};
+}
+function claimDeadline(r){const d=toDate(r.date);d.setDate(d.getDate()+(policies[r.dog]?.claim_days||180));return iso(d)}
+// Claimed bills this policy year, and roughly how much of the deductible they used up.
+// Pets Best applies the reimbursement percentage first, then the deductible, so the estimate does the same.
+function yearTotals(dog){
+  const p=policies[dog], py=policyYear(p);
+  if(!py) return null;
+  const mine=records.filter(r=>r.dog===dog&&r.date>=py.start&&r.date<py.renew);
+  const billed=mine.filter(r=>r.claim==="filed"||r.claim==="paid").reduce((a,r)=>a+r.cost_cents,0);
+  const back=mine.filter(r=>r.claim==="paid").reduce((a,r)=>a+r.reimbursed_cents,0);
+  return {py,back,used:Math.min(p.deductible_cents,Math.round(billed*(p.reimbursement||100)/100))};
+}
+function claimPill(r){
+  if(r.claim==="todo"){
+    const n=daysUntil(claimDeadline(r));
+    if(n<0) return `<span class="pill over">Claim deadline passed</span>`;
+    return `<span class="pill ${n<=30?"soon":"later"}">File claim · ${n} days left</span>`;
+  }
+  if(r.claim==="filed") return `<span class="pill later">Claim filed · waiting</span>`;
+  return pill(r);
+}
+function claimText(r){
+  const c={todo:"claim to file",filed:"claim filed",paid:`${money(r.reimbursed_cents)} reimbursed`,denied:"claim denied"}[r.claim];
+  if(!r.cost_cents) return c?c[0].toUpperCase()+c.slice(1):"";
+  return money(r.cost_cents)+" bill"+(c?" · "+c:"");
+}
 
 function state(r){
   if(r.status==="done") return "done";
@@ -219,18 +328,18 @@ function pill(r){
   if(s==="soon") return `<span class="pill soon">${booked}${rel(n)}</span>`;
   return `<span class="pill later">${booked}${rel(n)}</span>`;
 }
-function rowHTML(r){
-  const meta=[r.vendor,r.weight?r.weight+" lb":""].filter(Boolean).map(esc).join(" · ");
+function rowHTML(r,opts={}){
+  const meta=[r.vendor,r.weight?r.weight+" lb":"",opts.claims?(r.cost_cents?money(r.cost_cents)+" bill":""):claimText(r),opts.extra||""].filter(Boolean).map(esc).join(" · ");
   return `<button type="button" class="row" data-id="${esc(r.id)}">
     <span class="date">${esc(fmt(r.date))}<small>${esc(rel(daysUntil(r.date)))}</small></span>
     <span class="what"><span class="chip ${esc(r.dog)}">${esc(r.dog)}</span><b>${esc(r.item)}</b>
       ${r.docs&&r.docs.length?`<span class="clip" title="Paperwork attached">📎 ${r.docs.length}</span>`:""}
       ${meta?`<div class="meta">${meta}</div>`:""}${r.notes?`<div class="note">${esc(r.notes)}</div>`:""}</span>
-    ${pill(r)}</button>`;
+    ${opts.claims?claimPill(r):pill(r)}</button>`;
 }
-function fill(el,countEl,list,emptyText){
+function fill(el,countEl,list,emptyText,opts){
   countEl.textContent=list.length;
-  el.innerHTML=list.length?list.map(rowHTML).join(""):`<div class="empty">${emptyText}</div>`;
+  el.innerHTML=list.length?list.map(r=>rowHTML(r,opts&&opts(r))).join(""):`<div class="empty">${emptyText}</div>`;
 }
 function norm(s){return String(s).toLowerCase().replace(/^\d of \d:\s*/,"").replace(/virus|vaccine/g,"").trim()}
 
@@ -250,8 +359,38 @@ function renderDogs(){
         ${nxt?`<span class="next-item">${esc(nxt.item)} · ${esc(fmt(nxt.date))}</span>${pill(nxt)}`:`<span class="meta">Nothing scheduled</span>`}</div>
       ${open.length>1?`<span class="meta">${open.length-1} more after that</span>`:""}
       ${lastRows?`<div class="lastgiven"><span class="next-label" style="grid-column:1/-1">Last given</span>${lastRows}</div>`:""}
+      ${insHTML(dog)}
     </article>`;
   }).join("");
+}
+function insHTML(dog){
+  const p=policies[dog];
+  if(!p) return `<div class="ins"><span class="next-label">Insurance</span>
+    <span class="meta">No policy saved yet.</span>
+    <button type="button" class="link" data-policy="${dog}">+ Add insurance</button></div>`;
+  const t=yearTotals(dog);
+  const terms=[p.deductible_cents?money(p.deductible_cents)+" deductible":"",p.reimbursement?p.reimbursement+"% back":"",
+    p.limit_cents?money(p.limit_cents)+" yearly limit":"No yearly limit"].filter(Boolean).join(" · ");
+  let year="";
+  if(t&&t.py.future) year=`<span class="meta">Coverage starts ${esc(fmt(t.py.start))}</span>`;
+  else if(t){
+    const pct=p.deductible_cents?Math.round(100*t.used/p.deductible_cents):0, n=daysUntil(t.py.renew);
+    if(p.deductible_cents) year+=`<div class="ded"><span class="meta">Deductible met: about ${money(t.used)} of ${money(p.deductible_cents)}</span>
+      <div class="meter" role="img" aria-label="About ${pct}% of the deductible met this policy year"><span style="width:${pct}%"></span></div></div>`;
+    if(n<=30) year+=`<span class="pill soon">Renews ${esc(fmt(t.py.renew))} (${rel(n)}) · check the new price</span>`;
+    else year+=`<span class="meta">Renews ${esc(fmt(t.py.renew))}</span>`;
+    if(t.back) year+=`<span class="meta">${money(t.back)} reimbursed this year</span>`;
+  }
+  const docs=(p.docs||[]).map(d=>`<button type="button" data-pdoc="${dog}|${esc(d.id)}">📎 ${esc(d.label||"Paperwork")}</button>`).join("");
+  return `<div class="ins">
+    <div class="ins-head"><span class="next-label">Insurance</span><button type="button" class="link" data-policy="${dog}" aria-label="Edit ${dog}'s insurance">Edit</button></div>
+    <span class="ins-plan">${esc(p.insurer)}${p.plan?" · "+esc(p.plan):""}</span>
+    ${terms?`<span class="meta">${esc(terms)}</span>`:""}
+    ${p.policy_number?`<span class="mono">Policy ${esc(p.policy_number)}</span>`:""}
+    ${p.phone?`<a href="tel:${esc(p.phone.replace(/[^0-9+]/g,""))}">Call claims · ${esc(p.phone)}</a>`:""}
+    ${year}
+    ${docs?`<div class="ins-docs">${docs}</div>`:""}
+  </div>`;
 }
 function render(){
   document.querySelectorAll("[data-filter]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.filter===filter)));
@@ -259,6 +398,10 @@ function render(){
   const vis=records.filter(r=>filter==="all"||r.dog===filter);
   const open=vis.filter(r=>r.status!=="done").sort((a,b)=>a.date.localeCompare(b.date));
   fill($("attn"),$("cAttn"),open.filter(r=>state(r)!=="later"),`Nothing overdue or due in the next ${SOON_DAYS} days.`);
+  const claims=vis.filter(r=>r.claim==="todo"||r.claim==="filed").sort((a,b)=>
+    a.claim!==b.claim?(a.claim==="todo"?-1:1):a.claim==="todo"?claimDeadline(a).localeCompare(claimDeadline(b)):b.date.localeCompare(a.date));
+  fill($("claims"),$("cClaims"),claims,"No claims to file or waiting on.",r=>({claims:true,extra:r.claim==="todo"?"file by "+fmt(claimDeadline(r)):""}));
+  $("claimsSec").hidden=!claims.length;
   fill($("later"),$("cLater"),open.filter(r=>state(r)==="later"),"Nothing on the calendar yet.");
   fill($("done"),$("cDone"),vis.filter(r=>r.status==="done").sort((a,b)=>b.date.localeCompare(a.date)),"No history yet.");
   const opts=(k)=>[...new Set(records.map(r=>r[k]).filter(Boolean))].sort().map(v=>`<option value="${esc(v)}">`).join("");
@@ -278,12 +421,30 @@ function openForm(r){
   $("fItem").value=r?.item||""; $("fDate").value=r?.date||todayISO();
   $("fStatus").value=r?.status||"done"; $("fVendor").value=r?.vendor||"";
   $("fWeight").value=r?.weight||""; $("fNotes").value=r?.notes||""; $("fNext").value="0";
-  curDocs=(r?.docs||[]).map(d=>({...d})); renderDocs();
+  $("fCost").value=centsIn(r?.cost_cents||0); $("fClaim").value=r?.claim||""; $("fReimb").value=centsIn(r?.reimbursed_cents||0);
+  claimUI();
+  recDocs.items=(r?.docs||[]).map(d=>({...d})); recDocs.render();
   $("delBtn").hidden=!r; $("confirmBox").hidden=true; $("formErr").hidden=true;
   $("dlg").showModal();
 }
+function claimUI(){
+  const c=$("fClaim").value;
+  $("reimbWrap").hidden=c!=="paid";
+  const dog=$("fRoxy").checked&&!$("fRosie").checked?"Roxy":"Rosie", date=$("fDate").value;
+  if(c==="todo"&&date){
+    const days=policies[dog]?.claim_days||180, dl=claimDeadline({dog,date});
+    $("claimHint").textContent=`File by ${fmt(dl)}, ${days} days after the visit. It stays under Insurance claims until you mark it Paid or Denied.`;
+  }else if(c==="filed") $("claimHint").textContent="Mark it Paid and add the amount when the reimbursement arrives.";
+  else $("claimHint").textContent="Add the bill to track what insurance pays back.";
+}
+["fClaim","fDate","fRosie","fRoxy"].forEach(id=>$(id).addEventListener("change",claimUI));
 $("addBtn").addEventListener("click",()=>openForm());
-document.addEventListener("click",e=>{const row=e.target.closest(".row"); if(row){const r=records.find(x=>String(x.id)===row.dataset.id); if(r) openForm(r);}});
+document.addEventListener("click",e=>{
+  const pol=e.target.closest("[data-policy]"); if(pol){openPolicy(pol.dataset.policy);return}
+  const pd=e.target.closest("[data-pdoc]");
+  if(pd){const [dog,id]=pd.dataset.pdoc.split("|"); const d=(policies[dog]?.docs||[]).find(x=>x.id===id); if(d) openViewer(d,msg=>{$("status").hidden=false;$("status").className="banner error";$("status").textContent=msg}); return}
+  const row=e.target.closest(".row"); if(row){const r=records.find(x=>String(x.id)===row.dataset.id); if(r) openForm(r);}
+});
 $("cancelBtn").addEventListener("click",()=>$("dlg").close());
 $("delBtn").addEventListener("click",()=>{$("confirmBox").hidden=false});
 $("cancelDel").addEventListener("click",()=>{$("confirmBox").hidden=true});
@@ -297,9 +458,13 @@ $("form").addEventListener("submit",async e=>{
   e.preventDefault();
   const dogs=editing?[$("fRosie").checked?"Rosie":$("fRoxy").checked?"Roxy":null].filter(Boolean):DOGS.filter(d=>$("f"+d).checked);
   if(!dogs.length){$("formErr").hidden=false;$("formErr").textContent="Pick at least one dog.";return}
+  const claim=$("fClaim").value;
   const base={item:$("fItem").value.trim(),date:$("fDate").value,status:$("fStatus").value,
-    vendor:$("fVendor").value.trim(),weight:$("fWeight").value.trim(),notes:$("fNotes").value.trim(),docs:curDocs.map(d=>d.id)};
+    vendor:$("fVendor").value.trim(),weight:$("fWeight").value.trim(),notes:$("fNotes").value.trim(),docs:recDocs.items.map(d=>d.id),
+    cost_cents:toCents($("fCost").value),claim,reimbursed_cents:claim==="paid"?toCents($("fReimb").value):0};
   if(!base.item||!base.date){$("formErr").hidden=false;$("formErr").textContent="Add a name and a date.";return}
+  if(Number.isNaN(base.cost_cents)||Number.isNaN(base.reimbursed_cents)){$("formErr").hidden=false;$("formErr").textContent="Enter dollar amounts as numbers, like 245.50.";return}
+  if(base.cost_cents&&base.reimbursed_cents>base.cost_cents){$("formErr").hidden=false;$("formErr").textContent="The amount reimbursed can't be more than the vet bill.";return}
   const next=parseFloat($("fNext").value);
   $("saveBtn").disabled=true;
   try{
@@ -319,22 +484,43 @@ async function docUrl(id){
   if(!res.ok) throw new Error("Couldn't load that file.");
   const u=URL.createObjectURL(await res.blob()); blobs.set(id,u); return u;
 }
-function renderDocs(){
-  const list=$("docList"); list.textContent="";
-  curDocs.forEach(d=>{
+// One paperwork box (thumbnails, remove, upload) for a form. Both the record and policy forms use one.
+function docBox(listId,hintId,fileId){
+  const box={items:[]};
+  const hint=t=>{$(hintId).textContent=t};
+  box.render=()=>{
+  const list=$(listId); list.textContent="";
+  box.items.forEach(d=>{
     const wrap=document.createElement("div"); wrap.className="doc";
     const b=document.createElement("button"); b.type="button"; b.className="thumb"; b.title=d.label||"Paperwork";
     if(d.type==="pdf"){b.textContent="PDF"}
     else{const img=document.createElement("img"); img.alt=d.label||"Paperwork"; b.appendChild(img); docUrl(d.id).then(u=>{img.src=u}).catch(()=>{b.textContent="?"})}
-    b.addEventListener("click",()=>openViewer(d));
+    b.addEventListener("click",()=>openViewer(d,hint));
     const cap=document.createElement("span"); cap.className="cap"; cap.textContent=d.label||"";
     const rm=document.createElement("button"); rm.type="button"; rm.className="rm"; rm.textContent="Remove";
-    rm.addEventListener("click",()=>{curDocs=curDocs.filter(x=>x!==d); renderDocs(); $("docHint").textContent="Removed. Save to keep the change."});
+    rm.addEventListener("click",()=>{box.items=box.items.filter(x=>x!==d); box.render(); hint("Removed. Save to keep the change.")});
     wrap.append(b,cap,rm); list.appendChild(wrap);
   });
-  $("docHint").textContent=curDocs.length?"":"No paperwork attached.";
+  hint(box.items.length?"":"No paperwork attached.");
+  };
+  $(fileId).addEventListener("change",async e=>{
+    const files=[...e.target.files]; e.target.value="";
+    for(const f of files){
+      hint("Uploading "+f.name+"…");
+      try{
+        const label=f.name.replace(/\.[^.]+$/,"").slice(0,120);
+        const res=await fetch("/api/docs?label="+encodeURIComponent(label),{method:"POST",headers:{"content-type":f.type||"application/octet-stream","x-dogs-pin":pin},body:f});
+        const data=await res.json().catch(()=>({}));
+        if(!res.ok) throw new Error(data.error||"Couldn't upload that file.");
+        box.items.push(data); box.render(); hint("Attached. Save to keep it.");
+      }catch(err){hint(err.message);return}
+    }
+  });
+  return box;
 }
-async function openViewer(d){
+const recDocs=docBox("docList","docHint","fFile");
+const polDocs=docBox("pDocList","pDocHint","pFile");
+async function openViewer(d,onErr){
   $("vTitle").textContent=d.label||"Paperwork";
   try{
     const u=await docUrl(d.id);
@@ -342,21 +528,46 @@ async function openViewer(d){
     if(d.type==="pdf"){$("vImg").hidden=true;window.open(u,"_blank","noopener");return}
     $("vImg").hidden=false; $("vImg").src=u; $("vImg").alt=d.label||"Paperwork";
     $("viewer").showModal();
-  }catch(e){$("docHint").textContent=e.message}
+  }catch(e){onErr(e.message)}
 }
 $("vClose").addEventListener("click",()=>$("viewer").close());
-$("fFile").addEventListener("change",async e=>{
-  const files=[...e.target.files]; e.target.value="";
-  for(const f of files){
-    $("docHint").textContent="Uploading "+f.name+"…";
-    try{
-      const label=f.name.replace(/\.[^.]+$/,"").slice(0,120);
-      const res=await fetch("/api/docs?label="+encodeURIComponent(label),{method:"POST",headers:{"content-type":f.type||"application/octet-stream","x-dogs-pin":pin},body:f});
-      const data=await res.json().catch(()=>({}));
-      if(!res.ok) throw new Error(data.error||"Couldn't upload that file.");
-      curDocs.push(data); renderDocs(); $("docHint").textContent="Attached. Save to keep it.";
-    }catch(err){$("docHint").textContent=err.message;return}
-  }
+
+// Insurance policy form, one policy per dog.
+function openPolicy(dog){
+  editingDog=dog; const p=policies[dog];
+  $("pTitle").textContent=dog+"'s insurance";
+  $("pInsurer").value=p?.insurer||""; $("pPlan").value=p?p.plan:"Accident & illness";
+  $("pNumber").value=p?.policy_number||""; $("pStart").value=p?.start_date||"";
+  $("pDeductible").value=centsIn(p?.deductible_cents||0); $("pReimb").value=p?.reimbursement||"";
+  $("pLimit").value=centsIn(p?.limit_cents||0); $("pPremium").value=centsIn(p?.premium_cents||0);
+  $("pPhone").value=p?.phone||""; $("pDays").value=p?String(p.claim_days):""; $("pNotes").value=p?.notes||"";
+  polDocs.items=(p?.docs||[]).map(d=>({...d})); polDocs.render();
+  $("pDelBtn").hidden=!p; $("pConfirm").hidden=true; $("pErr").hidden=true;
+  $("pdlg").showModal();
+}
+function pErr(msg){$("pErr").hidden=false;$("pErr").textContent=msg}
+$("pCancel").addEventListener("click",()=>$("pdlg").close());
+$("pDelBtn").addEventListener("click",()=>{$("pConfirm").hidden=false});
+$("pCancelDel").addEventListener("click",()=>{$("pConfirm").hidden=true});
+$("pConfirmDel").addEventListener("click",async()=>{
+  try{await api("/policies/"+editingDog,{method:"DELETE"}); $("pdlg").close(); await load();}
+  catch(e){pErr(e.message||"Couldn't remove it. Try again.")}
+});
+$("pform").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const body={insurer:$("pInsurer").value.trim(),plan:$("pPlan").value,policy_number:$("pNumber").value.trim(),start_date:$("pStart").value,
+    deductible_cents:toCents($("pDeductible").value),reimbursement:wholeIn($("pReimb").value,0),limit_cents:toCents($("pLimit").value),
+    premium_cents:toCents($("pPremium").value),phone:$("pPhone").value.trim(),claim_days:wholeIn($("pDays").value,180),
+    notes:$("pNotes").value.trim(),docs:polDocs.items.map(d=>d.id)};
+  if(!body.insurer) return pErr("Add the insurer's name.");
+  if([body.deductible_cents,body.limit_cents,body.premium_cents].some(Number.isNaN)) return pErr("Enter dollar amounts as numbers, like 1000.");
+  if(Number.isNaN(body.reimbursement)||body.reimbursement>100) return pErr("Reimbursement is a percentage from 0 to 100.");
+  if(Number.isNaN(body.claim_days)||body.claim_days<1||body.claim_days>730) return pErr("Days to file a claim is a number from 1 to 730.");
+  if(!/^[0-9+()\-. ]*$/.test(body.phone)) return pErr("Use only digits, spaces and + ( ) - . in the phone number.");
+  $("pSave").disabled=true;
+  try{await api("/policies/"+editingDog,{method:"PUT",body:JSON.stringify(body)}); $("pdlg").close(); await load();}
+  catch(err){pErr(err.message||"Couldn't save. Check your connection and try again.")}
+  finally{$("pSave").disabled=false}
 });
 $("fRosie").addEventListener("change",()=>{if(editing&&$("fRosie").checked)$("fRoxy").checked=false});
 $("fRoxy").addEventListener("change",()=>{if(editing&&$("fRoxy").checked)$("fRosie").checked=false});
@@ -373,8 +584,8 @@ function needPin(msg){
 }
 async function load(){
   try{
-    const data=await api("/records");
-    records=data.records; loaded=true;
+    const [data,pol]=await Promise.all([api("/records"),api("/policies")]);
+    records=data.records; policies=Object.fromEntries(pol.policies.map(p=>[p.dog,p])); loaded=true;
     $("pinForm").hidden=true; $("pinForm").style.display="none";
     $("status").className="banner";
     $("status").hidden=records.length>0;
