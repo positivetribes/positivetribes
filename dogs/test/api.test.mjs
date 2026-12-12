@@ -94,3 +94,59 @@ test('new records can carry paperwork for both dogs', async () => {
   assert.equal(added.length, 2);
   assert.ok(added.every(r => r.docs.length === 1 && r.docs[0].id === doc.id));
 });
+
+test('records carry a vet bill and an insurance claim', async () => {
+  const e = env();
+  const row = { dog: 'Roxy', item: 'ER visit', date: '2027-02-03', status: 'done', vendor: 'VCA', weight: '', notes: '', cost_cents: 245050, claim: 'todo' };
+  assert.equal((await call(e, '/api/records', { method: 'POST', body: JSON.stringify(row) })).status, 201);
+  let r = (await (await call(e, '/api/records')).json()).records.find(x => x.item === 'ER visit');
+  assert.equal(r.cost_cents, 245050);
+  assert.equal(r.claim, 'todo');
+  assert.equal(r.reimbursed_cents, 0);
+  assert.equal((await call(e, '/api/records/' + r.id, { method: 'PUT', body: JSON.stringify({ ...r, claim: 'paid', reimbursed_cents: 116040 }) })).status, 200);
+  r = (await (await call(e, '/api/records')).json()).records.find(x => x.id === r.id);
+  assert.equal(r.claim, 'paid');
+  assert.equal(r.reimbursed_cents, 116040);
+  for (const bad of [{ claim: 'maybe' }, { cost_cents: -1 }, { cost_cents: 1.5 }, { cost_cents: 'lots' }, { cost_cents: true }, { cost_cents: [5] }, { cost_cents: '1e2' }, { reimbursed_cents: 1e12 }, { reimbursed_cents: 245051 }, { claim: { x: 1 } }]) {
+    assert.equal((await call(e, '/api/records', { method: 'POST', body: JSON.stringify({ ...row, ...bad }) })).status, 400, JSON.stringify(bad));
+  }
+  // Seeded records start with no bill or claim.
+  const seeded = (await (await call(e, '/api/records')).json()).records.find(x => x.item === 'Rabies');
+  assert.equal(seeded.cost_cents, 0);
+  assert.equal(seeded.claim, '');
+});
+
+test('adds the claim columns to a database from before claims', async () => {
+  const e = env();
+  await e.DB.batch([e.DB.prepare("CREATE TABLE records (id INTEGER PRIMARY KEY AUTOINCREMENT, dog TEXT NOT NULL, item TEXT NOT NULL, date TEXT NOT NULL, status TEXT NOT NULL, vendor TEXT NOT NULL DEFAULT '', weight TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"),
+    e.DB.prepare("INSERT INTO records (dog,item,date,status) VALUES ('Rosie','Old shot','2025-01-01','done')")]);
+  const list = (await (await call(e, '/api/records')).json()).records;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].claim, '');
+  assert.equal((await call(e, '/api/records')).status, 200);
+});
+
+test('save, edit, attach paperwork to and remove an insurance policy', async () => {
+  const e = env();
+  const policy = { insurer: 'Pets Best', plan: 'Accident & illness', policy_number: 'PB-123', start_date: '2026-12-12',
+    deductible_cents: 100000, reimbursement: 80, limit_cents: 1000000, premium_cents: 35000, phone: '555-0100', claim_days: 180, notes: '' };
+  assert.equal((await call(e, '/api/policies/Roxy', {}, 'nope')).status, 401);
+  assert.equal((await call(e, '/api/policies/Fido', { method: 'PUT', body: JSON.stringify(policy) })).status, 404);
+  assert.equal((await call(e, '/api/policies/Roxy', { method: 'PUT', body: JSON.stringify(policy) })).status, 200);
+  let list = (await (await call(e, '/api/policies')).json()).policies;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].dog, 'Roxy');
+  assert.equal(list[0].deductible_cents, 100000);
+  assert.deepEqual(list[0].docs, []);
+  const doc = await (await upload(e, new Uint8Array([0x25, 0x50, 0x44, 0x46, 1]), 'application/pdf')).json();
+  assert.equal((await call(e, '/api/policies/Roxy', { method: 'PUT', body: JSON.stringify({ ...policy, reimbursement: 90, docs: [doc.id] }) })).status, 200);
+  list = (await (await call(e, '/api/policies')).json()).policies;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].reimbursement, 90);
+  assert.equal(list[0].docs[0].type, 'pdf');
+  for (const bad of [{ insurer: '' }, { plan: 'Gold' }, { start_date: '2026-02-31x' }, { reimbursement: 101 }, { phone: '877<script>' }, { deductible_cents: -5 }, { claim_days: 0 }, { docs: ['0'.repeat(32)] }]) {
+    assert.equal((await call(e, '/api/policies/Roxy', { method: 'PUT', body: JSON.stringify({ ...policy, ...bad }) })).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await call(e, '/api/policies/Roxy', { method: 'DELETE' })).status, 200);
+  assert.equal((await (await call(e, '/api/policies')).json()).policies.length, 0);
+});
