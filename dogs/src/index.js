@@ -61,7 +61,7 @@ async function ensureSchema(db) {
       ["cost_cents", "INTEGER NOT NULL DEFAULT 0"],
       ["claim", "TEXT NOT NULL DEFAULT ''"],
       ["reimbursed_cents", "INTEGER NOT NULL DEFAULT 0"]
-    ].filter(([n]) => !have.has(n)).map(([n, t]) => db.prepare(`ALTER TABLE records ADD COLUMN ${n} ${t}`));
+    ].filter(([n]) => !have.has(n)).map(([n, t]) => db.prepare(`ALTER TABLE records ADD COLUMN ${n} ${t}`)); // check-ok: sql column names and types come from the fixed list above
     await db.batch([...add, db.prepare("INSERT OR IGNORE INTO app_seeds (name) VALUES ('claims-v1')")]);
   }
   const done = await db.prepare("SELECT 1 FROM app_seeds WHERE name = 'spreadsheet-v1'").first();
@@ -138,7 +138,7 @@ async function handlePolicies(request, env, url) {
   if (!m) return json({ error: "Not found." }, 404);
   const dog = m[1];
   if (!dog && request.method === "GET") {
-    const { results } = await env.DB.prepare(`SELECT dog,${POLICY_COLS.join(",")} FROM policies ORDER BY dog`).all();
+    const { results } = await env.DB.prepare(`SELECT dog,${POLICY_COLS.join(",")} FROM policies ORDER BY dog`).all(); // check-ok: sql POLICY_COLS is a constant list of column names
     const { results: links } = await env.DB.prepare("SELECT pd.dog, d.id, d.label, d.content_type FROM policy_docs pd JOIN docs d ON d.id = pd.doc_id ORDER BY pd.dog, pd.position").all();
     return json({ policies: results.map(p => ({ ...p, docs: links.filter(l => l.dog === p.dog).map(l => ({ id: l.id, label: l.label, type: DOC_TYPES[l.content_type] || "image" })) })) });
   }
@@ -148,7 +148,7 @@ async function handlePolicies(request, env, url) {
     if (!p) return json({ error: "Check the insurer, plan, dates and amounts." }, 400);
     if (!(await docsExist(env.DB, p.docs))) return json({ error: "One of the attached files is missing." }, 400);
     const vals = POLICY_COLS.map(k => p[k]);
-    const stmts = [env.DB.prepare(`INSERT INTO policies (dog,${POLICY_COLS.join(",")}) VALUES (?${",?".repeat(POLICY_COLS.length)})
+    const stmts = [env.DB.prepare(`INSERT INTO policies (dog,${POLICY_COLS.join(",")}) VALUES (?${",?".repeat(POLICY_COLS.length)}) -- check-ok: sql POLICY_COLS is a constant list; values are bound
       ON CONFLICT(dog) DO UPDATE SET ${POLICY_COLS.map(k => `${k}=excluded.${k}`).join(",")}, updated_at=CURRENT_TIMESTAMP`).bind(dog, ...vals)];
     if (p.docs) stmts.push(env.DB.prepare("DELETE FROM policy_docs WHERE dog=?").bind(dog),
       ...p.docs.map((id, i) => env.DB.prepare("INSERT INTO policy_docs (dog,doc_id,position) VALUES (?,?,?)").bind(dog, id, i)));

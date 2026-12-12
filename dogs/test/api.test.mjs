@@ -129,7 +129,7 @@ test('adds the claim columns to a database from before claims', async () => {
 test('save, edit, attach paperwork to and remove an insurance policy', async () => {
   const e = env();
   const policy = { insurer: 'Pets Best', plan: 'Accident & illness', policy_number: 'PB-123', start_date: '2026-12-12',
-    deductible_cents: 100000, reimbursement: 80, limit_cents: 1000000, premium_cents: 35000, phone: '877-738-7237', claim_days: 180, notes: '' };
+    deductible_cents: 100000, reimbursement: 80, limit_cents: 1000000, premium_cents: 35000, phone: '555-0100', claim_days: 180, notes: '' };
   assert.equal((await call(e, '/api/policies/Roxy', {}, 'nope')).status, 401);
   assert.equal((await call(e, '/api/policies/Fido', { method: 'PUT', body: JSON.stringify(policy) })).status, 404);
   assert.equal((await call(e, '/api/policies/Roxy', { method: 'PUT', body: JSON.stringify(policy) })).status, 200);
