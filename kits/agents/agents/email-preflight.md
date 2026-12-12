@@ -58,3 +58,4 @@ Verdict: <ready / redo the draft (new messages) / fix first (N items)>
 Dated lines added when a check missed something or flagged something harmless. Read them as part of the steps.
 
 - 2026-12-05: First version. Built after a draft (2026-12-03) re-asked three questions the recipient had answered 12 minutes earlier, and after Gmail-connector links were rewritten to long google.com/url redirects (2026-11-09).
+- 2026-12-12: get_draft never shows a draft's attachments, so it reported a missing PDF that was there. Check attachments with list_drafts and `subject:<words> has:attachment`. Also list every draft with the same subject and report duplicates: a replaced draft can survive its delete when Eric has it open.

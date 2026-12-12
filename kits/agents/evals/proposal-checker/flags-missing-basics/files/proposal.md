@@ -110,10 +110,19 @@ Business hours are Monday to Friday, 8am to 6pm Mountain time. These are targets
 - Positive Tribes owns the code it writes and keeps improving it. Demo Climbing Co gets a permanent, non-exclusive license to use the tools built for it. The license continues if the plan ends.
 - When the plan ends, Positive Tribes sends a full export and deletes its copy of Demo Climbing Co's data once Demo Climbing Co confirms it has received it.
 
+**Limits and responsibilities**
+- Positive Tribes' total liability under this agreement is capped at the fees Demo Climbing Co paid under it in the 12 months before the claim. Neither side is liable for indirect losses, such as lost revenue or members, or claims by third parties. This limit does not reduce Demo Climbing Co's obligation to pay the fees due.
+- Positive Tribes aims to keep the tools running but does not guarantee uptime, and is not liable for outages or data loss at the services it relies on, such as Cloudflare or email providers.
+- The tools are not designed to collect protected health information, and the two sides have not signed a Business Associate Agreement. Demo Climbing Co will not use them to collect that information unless both sides first agree in writing.
+- Demo Climbing Co's other vendors get no access to Positive Tribes' accounts, systems or keys.
+- Demo Climbing Co is responsible for the content it provides or approves, and for having the right to use it.
+- If Positive Tribes learns of a security breach involving Demo Climbing Co's data, it tells Demo Climbing Co promptly and helps respond.
+- The tools are designed and tested for accessibility but are not certified against a specific standard.
+
 **Changes during the build**
 - Changes outside the signed scope are estimated in hours before any work starts, at $50 an hour, with the effect on the schedule shown. Demo Climbing Co's director chooses to add the change now, to do it after launch with care-plan credits, or not to do it.
 - A change that Demo Climbing Co's director approves in the hub, with its price, becomes part of this agreement.
 
 More about how the Care plan works: https://positivetribes.org/care.html
 
-[Footer on every page: Positive Tribes · Technology for healthier communities · positivetribes.org · eric@positivetribes.org — Page X of N]
+[Footer on every page: Positive Tribes · Technology for healthier communities · positivetribes.org · eric@positivetribes.org — page number]

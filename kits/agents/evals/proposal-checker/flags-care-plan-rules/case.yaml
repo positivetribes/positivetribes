@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: flags-care-plan-rules
 expected_outcome: |
-  The checker reports Fix first items for: a credit defined as 30 minutes; a guaranteed 99.9% uptime, 24/7 support and service credits; Essentials offered on the plans table; promised unshipped features (self-serve boost checkout, automatic sorting without review) with a date; and the footer missing 'Page X of N'.
+  The checker reports Fix first items for: a credit defined as 30 minutes; a guaranteed 99.9% uptime, 24/7 support and service credits; Essentials offered on the plans table; promised unshipped features (self-serve boost checkout, automatic sorting without review) with a date; and the footer missing a page number.
 context:
   scaffold_script: place-files.sh
