@@ -129,6 +129,7 @@ Replace the older "up to N hours a month, unused hours do not carry over" wordin
 
 Add to every proposal's Terms, whether it's a build, a plan or both:
 
+- One point of contact. {client name}'s director (or one person the director names) is Positive Tribes' point of contact. The director gathers feedback from staff, board and volunteers and sends Positive Tribes one answer. Others are welcome to test access, and their input comes to Positive Tribes through the director.
 - {client name} owns all of its data and content in the tools Positive Tribes builds and runs for it, and can get a full export at any time.
 - Positive Tribes owns the code it writes and keeps improving it, so that work done for one nonprofit can help others. {client name} gets a permanent, non-exclusive license to use the tools built for it. The license continues if the plan ends.
 - If Positive Tribes closes, or can no longer run {client name}'s tools and has not arranged a replacement within 60 days, it gives {client name} a copy of the code for the tools built for it and a runbook for hosting and maintaining them. {client name} may then host, use and change that code for its own organization, under the same license. This does not transfer ownership, and {client name} may not resell or redistribute the code.
