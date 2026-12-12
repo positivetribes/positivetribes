@@ -73,7 +73,15 @@ With the connector, everyone checks in once, at the desk:
   - No webhooks. Use `Customer.checkIns` with the date filter.
   - **Rate limit: 60 requests per minute for the whole organization**, plus GraphQL complexity limits. A multi-gym chain's other integrations share that budget. Design for one call per session per poll (a parameterized custom report, or batched aliases), not one per person, and back off on errors.
   - Don't rely on `externalId`; it maps imported customers to their old system. Store the Redpoint customer ID on our side. A staff duplicate merge ("Transfer Records") moves every check-in to the kept customer and only deactivates the old one: the old ID still answers, with no check-ins, so a merge looks like a desk delete. Read the customer's active flag too (allow that one field on the key) and send an inactive or "not found" linked customer to the review list for relinking.
-- **Still asked of Redpoint's developers:** scoped keys on the roadmap, written agreement that an org-wide key used only for single-person reads is acceptable, and how program check-ins appear (deleted check-ins: answered in the sandbox, they disappear).
+- **Leadership answers (2026-12-11):**
+  - **No written approvals from Redpoint.** Integrations are built and supported entirely by the integrator; each gym approves one by issuing the API key. Redpoint takes no ownership of approval, recommendation, code, support or security. The gym's own go-ahead is the key.
+  - Give each gym clear setup and security instructions: exactly which permissions and checkboxes to set when creating the key, and what the integration will and won't read or write.
+  - **No facility-limited keys planned.** Org-wide keys with per-field permissions stay the least-privilege tool.
+  - **Program check-ins** appear alongside all other check-ins in the general results, but a check-in doesn't say which program or session it was for. Matching by customer, facility and session window (our design) is still required.
+  - **Members can't see their customer number** in the member app or customer portal. Staff can (it's in the customer page URL). Members *can* see their **Profile ID** (the shareable code on the portal's Friends and Family tab), exposed as `Customer.bookingId`.
+    - But the API reference has no lookup by `bookingId`: only `customer(id)`, `customerByExternalId` and `customers(filter: { active, email })`. So a key can't turn a Profile ID into a customer without listing customers, which the security model forbids. Asked Redpoint (2026-12-11) whether a lookup exists or is planned. Until then, linking uses the customer number from the desk.
+  - No timeline for formal integrations. A paid development support contract (dev team help, ongoing sandbox access) is planned; Redpoint will reach out.
+- **Still asked of Redpoint:** a customer lookup by `bookingId`.
 
 ## Design
 
@@ -107,7 +115,7 @@ With the connector, everyone checks in once, at the desk:
 - **Data minimization:**
   - Keep only "checked in at <time>" per booked person. Discard other customer fields as soon as they're read.
   - Nothing about the program, its members or their health is sent to the gym. But the lookups themselves show Redpoint (and possibly the gym, through its API logs) which customers the program asks about at session times, i.e. who takes part. Where taking part implies a health condition, say so in the privacy notice and decide whether people are told or asked before they're linked.
-  - The gym's owner agrees in writing to the check-in data the program receives.
+  - The gym's owner agrees to the check-in data the program receives. Redpoint gives no approvals, so the gym's admin creating the key from our setup and security sheet is that agreement; keep the sheet and the date the key was issued.
   - The program's owner approves the connector, with their counsel checking the privacy notice.
 - **Isolation:** settings, links and keys are scoped per gym (`location_id`). One gym's key is never used for another gym.
 - **Settings name the secret, never hold it:** a row stores only the Worker secret's name, limited to a `REDPOINT_KEY_` prefix in both the code and a database CHECK, so an admin can't point it at another secret. The org is a single host label, so calls only ever go to `https://<org>.rphq.com`.
@@ -121,7 +129,7 @@ With the connector, everyone checks in once, at the desk:
 
 ## Open questions
 
-- **For Redpoint (developers, after the 2026-12-03 hand-off):** a standard check-in query without a custom report, push, rate limits, scoped keys, written OK for a narrow-use org-wide key, external IDs. Next step on their side: a demo for their leadership, then talk of a formal partnership.
+- **For Redpoint:** a customer lookup by `bookingId` (the member-visible Profile ID). Everything else is answered (2026-12-11): no written OKs, no scoped keys planned, no formal partnership timeline yet, a development support contract coming.
 - **For each gym:**
   - how the desk checks program people in today
   - whether volunteers and leads check in at the desk too
